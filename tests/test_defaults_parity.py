@@ -40,6 +40,8 @@ INTENTIONAL_DIFFERENCES: dict[str, str] = {
     # Read by docker compose only (not Settings fields).
     "VALKEY_PASSWORD": "compose only",
     "DOMAIN": "compose only (root docker-compose.yml, Traefik labels)",
+    "TEXT_EXTRACTION_VERSION": "compose only (root docker-compose.yml, image tag)",
+    "API_PORT": "compose only (root docker-compose.yml, published host port)",
     # api_key is the code default, but the check below needs a Settings without keys: it is
     # compared with the field default directly (see test_auth_mode_is_the_code_default).
     "AUTH_MODE": "compared with the field default directly",
