@@ -149,6 +149,9 @@ def test_operations_name_their_rest_routes() -> None:
         "job": ("GET", "/v1/jobs/{job_id}"),
         "artifact": ("GET", "/v1/jobs/{job_id}/artifacts/{name}"),
         "cancel": ("DELETE", "/v1/jobs/{job_id}"),
+        "keys": ("POST", "/v1/admin/keys"),
+        "keys-list": ("GET", "/v1/admin/keys"),
+        "keys-revoke": ("DELETE", "/v1/admin/keys/{name}"),
     }
 
 

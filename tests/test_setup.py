@@ -12,8 +12,10 @@ from structlog.testing import capture_logs
 
 from tests.test_worker import scenario
 from text_extraction.managed_keys import (
+    KEYS_HASH,
     SETUP_DONE,
     SETUP_STARTED,
+    USED_HASH,
     KeyExistsError,
     KeyNameError,
     ManagedKeyStore,
@@ -340,3 +342,30 @@ async def test_neither_code_nor_key_is_logged(client: FakeAsyncRedis, clock: Clo
     events = [entry["event"] for entry in logs]
     assert "setup_code_wrong" in events
     assert "setup_completed" in events
+
+
+@scenario
+async def test_failure_after_the_write_reopens_setup_and_frees_the_name(
+    client: FakeAsyncRedis, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``create`` fails after it wrote the key: no orphan admin key stays, the name is free and
+    the setup is open again, so a retry works."""
+    store = store_of(client, clock)
+    await store.mark_started()
+    real_hdel = client.hdel
+    failing = True
+
+    async def hdel(name: str, *names: str) -> int:
+        if failing and name == USED_HASH:
+            raise ConnectionError("valkey went away")
+        return int(await real_hdel(name, *names))
+
+    monkeypatch.setattr(client, "hdel", hdel)
+    with pytest.raises(ConnectionError):
+        await store.complete_setup("jan", None)
+    failing = False
+    assert await store.setup_state() == "open"
+    assert await client.hexists(KEYS_HASH, "jan") == 0
+    key, _ = await store.complete_setup("jan", None)
+    assert key.role == "admin"
+    assert await store.setup_state() == "closed"

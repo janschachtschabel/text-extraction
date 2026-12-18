@@ -275,7 +275,17 @@ class ManagedKeyStore:
             raise SetupClosedError  # another request created the admin a moment ago
         try:
             key, raw = await self.create(name, "admin", None, "setup")
+        except (KeyNameError, KeyExistsError, KeyLimitError):
+            await self._client.delete(SETUP_DONE)  # nothing of ours was written
+            raise
         except BaseException:
+            # `create` may have failed after its `hsetnx`: take back the entry it wrote (an
+            # entry "created_by: setup" under this name can only be ours, as the setup runs
+            # once), so the name is free again, then reopen the setup for a retry.
+            with contextlib.suppress(Exception):
+                raw_entry = await self._client.hget(KEYS_HASH, name)
+                if raw_entry is not None and json.loads(raw_entry).get("created_by") == "setup":
+                    await self._client.hdel(KEYS_HASH, name)
             await self._client.delete(SETUP_DONE)
             raise
         _log.info("setup_completed", name=name)
