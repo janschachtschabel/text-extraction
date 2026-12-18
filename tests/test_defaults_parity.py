@@ -48,6 +48,12 @@ INTENTIONAL_DIFFERENCES: dict[str, str] = {
 }
 
 
+# Entries above that are no Settings field (compose only) or are checked by their own test.
+_NOT_SETTINGS_FIELDS_OR_CHECKED_APART = frozenset(
+    {"AUTH_MODE", "VALKEY_PASSWORD", "DOMAIN", "TEXT_EXTRACTION_VERSION", "API_PORT", "API_KEYS"}
+)
+
+
 def _env_example() -> dict[str, str]:
     text = ENV_EXAMPLE.read_text(encoding="utf-8")
     return dict(re.findall(r"^([A-Z][A-Z0-9_]*)=(.*)$", text, re.MULTILINE))
@@ -102,7 +108,7 @@ def test_every_difference_is_still_a_difference(monkeypatch: pytest.MonkeyPatch)
         shipped |= _helm_config(path)
     stale = []
     for name in INTENTIONAL_DIFFERENCES:
-        if name not in shipped or name in {"AUTH_MODE", "VALKEY_PASSWORD", "DOMAIN", "API_KEYS"}:
+        if name not in shipped or name in _NOT_SETTINGS_FIELDS_OR_CHECKED_APART:
             continue
         monkeypatch.undo()
         default = getattr(_settings(monkeypatch), name.lower())
