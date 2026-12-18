@@ -4,9 +4,10 @@ Keys arrive as ``Authorization: Bearer <key>``. Only their SHA-256 is configured
 raw key is never stored, logged or echoed.
 """
 
+import asyncio
 import hashlib
 import hmac
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -15,12 +16,16 @@ from fastapi import Depends, Request
 
 from text_extraction.envelope import ErrorCode
 from text_extraction.errors import ServiceError
-from text_extraction.settings import Settings
+from text_extraction.managed_keys import ManagedKeyStore
+from text_extraction.settings import ApiKey, Settings
 
 Role = Literal["user", "admin"]
 
 _BEARER_PREFIX = "bearer "
 _UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
+
+# Strong references to the "last used" writes, so a task is not collected before it ends.
+_touches: set[asyncio.Task[None]] = set()
 
 
 @dataclass(frozen=True)
@@ -51,13 +56,18 @@ def _bearer_token(header: str | None) -> str | None:
     return header[len(_BEARER_PREFIX) :].strip() or None
 
 
-def _find_principal(settings: Settings, token: str) -> Principal | None:
+def _find_principal(
+    settings: Settings, token: str, managed: Sequence[ApiKey] = ()
+) -> tuple[Principal, bool] | None:
+    """The principal of ``token`` and whether its key is a managed one. A configured key wins
+    over a managed key of the same hash."""
     digest = hashlib.sha256(token.encode()).hexdigest()
-    found: Principal | None = None
-    # Compare against every configured hash, so timing does not reveal which one matched.
-    for key in settings.api_keys:
-        if hmac.compare_digest(digest, key.sha256):
-            found = Principal(key.name, key.role, key.rate_limit_per_minute)
+    found: tuple[Principal, bool] | None = None
+    # Compare against every hash, so timing does not reveal which one matched.
+    for keys, is_managed in ((settings.api_keys, False), (managed, True)):
+        for key in keys:
+            if hmac.compare_digest(digest, key.sha256) and found is None:
+                found = (Principal(key.name, key.role, key.rate_limit_per_minute), is_managed)
     return found
 
 
@@ -69,30 +79,46 @@ def _record_principal(request: Request, principal: Principal) -> None:
     request.scope.setdefault("state", {})["principal"] = principal.name
 
 
-def principal_for(settings: Settings, authorization: str | None) -> Principal:
-    """The caller of a request whose ``Authorization`` header is ``authorization`` (None
-    without one), or a 401 `ServiceError`. Under ``AUTH_MODE=none`` every caller is the
-    anonymous admin.
-
-    It checks the key only: the caller checks the role a door needs (every key has ``user``;
-    ``admin`` routes need ``principal.role == "admin"``), counts the call with ``check_rate``,
-    and binds the name to the log context and the access line (as ``authenticate`` does)."""
+def _principal_for(
+    settings: Settings, authorization: str | None, managed: Sequence[ApiKey]
+) -> tuple[Principal, bool]:
     if settings.auth_mode == "none":
         # Behind the B-API gateway, which authorises the caller.
-        return _ANONYMOUS
+        return _ANONYMOUS, False
     token = _bearer_token(authorization)
     if token is None:
         raise _unauthorized()
-    found = _find_principal(settings, token)
+    found = _find_principal(settings, token, managed)
     if found is None:
         raise _unauthorized()
     return found
 
 
+def principal_for(
+    settings: Settings, authorization: str | None, managed: Sequence[ApiKey] = ()
+) -> Principal:
+    """The caller of a request whose ``Authorization`` header is ``authorization`` (None
+    without one), or a 401 `ServiceError`. Under ``AUTH_MODE=none`` every caller is the
+    anonymous admin. ``managed`` are the keys admins created at runtime (the pod's snapshot),
+    tried after the configured ones.
+
+    It checks the key only: the caller checks the role a door needs (every key has ``user``;
+    ``admin`` routes need ``principal.role == "admin"``), counts the call with ``check_rate``,
+    and binds the name to the log context and the access line (as ``authenticate`` does)."""
+    return _principal_for(settings, authorization, managed)[0]
+
+
 async def authenticate(request: Request) -> Principal:
     """FastAPI dependency: the caller's `Principal`, or a 401 `ServiceError`."""
     settings: Settings = request.app.state.settings
-    principal = principal_for(settings, request.headers.get("authorization"))
+    store: ManagedKeyStore | None = getattr(request.app.state, "managed_keys", None)
+    managed = store.current() if store is not None else ()
+    principal, from_store = _principal_for(settings, request.headers.get("authorization"), managed)
+    if store is not None and from_store:
+        # Off the request path: the "last used" write never delays or fails a call.
+        task = asyncio.create_task(store.touch(principal.name))
+        _touches.add(task)
+        task.add_done_callback(_touches.discard)
     _record_principal(request, principal)
     return principal
 

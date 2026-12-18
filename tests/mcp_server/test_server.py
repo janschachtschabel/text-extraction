@@ -455,3 +455,34 @@ def test_envelope_result_of_answers() -> None:
         "retryable": True,
         "details": None,
     }
+
+
+async def seed(valkey: FakeAsyncRedis, key: str, mapping: dict[str, str]) -> None:
+    await valkey.hset(key, mapping=mapping)  # type: ignore[arg-type]
+
+
+def test_mcp_gate_accepts_managed_key() -> None:
+    import asyncio
+
+    from text_extraction.managed_keys import KEYS_HASH
+
+    raw = "managed-mcp-key-0123456789-raw-secret"
+    valkey = FakeAsyncRedis(decode_responses=True)
+    entry = {
+        "role": "user",
+        "sha256": hashlib.sha256(raw.encode()).hexdigest(),
+        "rate_limit_per_minute": None,
+        "created_at": "2026-12-18T10:00:00+00:00",
+        "created_by": "ops",
+    }
+    asyncio.run(seed(valkey, KEYS_HASH, {"bob": json.dumps(entry)}))
+    app = create_public_app(make_settings(), valkey, CollectorRegistry())
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        envelope = envelope_of(
+            call_tool(client, "service_info", headers={"Authorization": f"Bearer {raw}"})
+        )
+        refused = post(client, "tools/list", None, headers={"Authorization": "Bearer nope"})
+
+    assert envelope["data"]["principal"] == "bob"
+    assert refused.status_code == 401
