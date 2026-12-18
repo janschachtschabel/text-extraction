@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from fakeredis import FakeAsyncRedis
+from structlog.testing import capture_logs
 
 from tests.test_worker import scenario
 from text_extraction.managed_keys import (
@@ -172,8 +173,48 @@ async def test_snapshot_drops_shadowed_names(client: FakeAsyncRedis) -> None:
         "anna", "user", None, "jan"
     )
     store = ManagedKeyStore(client, make_settings())
-    await store.refresh()
+    with capture_logs() as logs:
+        await store.refresh()
+        await store.refresh()
     assert store.current() == ()
+    shadowed = [e for e in logs if e["event"] == "managed_key_shadowed"]
+    assert [e["name"] for e in shadowed] == ["anna"]
+
+
+@scenario
+async def test_stale_refresh_cannot_overwrite_a_newer_snapshot(client: FakeAsyncRedis) -> None:
+    store = ManagedKeyStore(client, make_settings())
+    await store.create("bob", "user", None, "jan")
+    original = store._read
+    gate = asyncio.Event()
+    calls = 0
+
+    async def slow_first_read() -> Any:
+        nonlocal calls
+        calls += 1
+        result = await original()
+        if calls == 1:
+            await gate.wait()
+        return result
+
+    store._read = slow_first_read  # type: ignore[method-assign]
+    stale = asyncio.create_task(store.refresh())
+    await asyncio.sleep(0.05)
+    revoked = asyncio.create_task(store.revoke("bob"))
+    await asyncio.sleep(0.05)
+    gate.set()
+    await asyncio.gather(stale, revoked)
+    assert store.current() == ()
+
+
+@scenario
+async def test_create_clears_a_stale_last_used_field(
+    store: ManagedKeyStore, client: FakeAsyncRedis
+) -> None:
+    await client.hset("apikeys:used", "bob", "2020-01-01T00:00:00+00:00")
+    await store.create("bob", "user", None, "jan")
+    assert await client.hget("apikeys:used", "bob") is None
+    assert (await store.list())[0].last_used_at is None
 
 
 @scenario

@@ -98,6 +98,8 @@ class ManagedKeyStore:
         self._reserved = frozenset({k.name for k in settings.api_keys} | {"admin"})
         self._snapshot: tuple[ApiKey, ...] = ()
         self._touched: dict[str, datetime] = {}
+        self._lock = asyncio.Lock()
+        self._shadowed: frozenset[str] = frozenset()
 
     def current(self) -> tuple[ApiKey, ...]:
         return self._snapshot
@@ -109,6 +111,10 @@ class ManagedKeyStore:
         return sorted((k for k in keys if k is not None), key=lambda k: k.name)
 
     def _set_snapshot(self, keys: list[ManagedKey]) -> None:
+        shadowed = frozenset(k.name for k in keys if k.name in self._reserved)
+        for name in sorted(shadowed - self._shadowed):
+            _log.warning("managed_key_shadowed", name=name)
+        self._shadowed = shadowed
         self._snapshot = tuple(
             ApiKey(
                 name=k.name,
@@ -121,12 +127,13 @@ class ManagedKeyStore:
         )
 
     async def refresh(self) -> None:
-        try:
-            keys = await self._read()
-        except Exception as error:
-            _log.warning("managed_keys_refresh_failed", error=type(error).__name__)
-            return
-        self._set_snapshot(keys)
+        async with self._lock:  # a read that began before a write cannot install after a newer one
+            try:
+                keys = await self._read()
+            except Exception as error:
+                _log.warning("managed_keys_refresh_failed", error=type(error).__name__)
+                return
+            self._set_snapshot(keys)
 
     async def run(self, stop: asyncio.Event) -> None:
         while not stop.is_set():
@@ -162,6 +169,7 @@ class ManagedKeyStore:
         )
         if not await self._client.hsetnx(KEYS_HASH, name, value):
             raise KeyExistsError(name)
+        await self._client.hdel(USED_HASH, name)  # drop a stale field left by a late touch
         if await self._client.hlen(KEYS_HASH) > self._max:  # lost a race for the last slot
             await self._client.hdel(KEYS_HASH, name)
             raise KeyLimitError(f"at most {self._max} managed keys")
