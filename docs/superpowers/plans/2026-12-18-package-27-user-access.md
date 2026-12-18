@@ -120,18 +120,20 @@
 - [ ] **Step 2:** Run → FAIL. **Step 3:** Implement, reusing the existing form/error templates. **Step 4:** `uv run pytest tests/ui -q -k "keys or i18n or templates"` → PASS; browser test with `BROWSER_EXECUTABLE_PATH` as the suite does.
 - [ ] **Step 5:** Screenshots de/en at 1440 and 390 into `/mnt/project-files/package-27/` for Jan. Commit `Playground tab for managed keys`.
 
-### Task 5: First-admin setup page (Jan 2026-12-18 21:16; protection per his second card, A assumed)
+### Task 5: First-admin setup page (Jan 2026-12-18 23:22: no required code, first visitor creates the admin; plus a time window and an optional code)
 
 **Files:**
-- Modify: `src/text_extraction/settings.py` (`setup_code: SecretStr | None = None`, secret; min 12 chars when set), `src/text_extraction/managed_keys.py` (`async setup_open() -> bool`, `async complete_setup(name: str, code: str, client_ip: str) -> tuple[ManagedKey, str]`), `src/text_extraction/ui/routes.py` (`GET /ui` shows the setup box instead of the login box while open; `POST /ui/run/setup`)
+- Modify: `src/text_extraction/settings.py` (`setup_enabled: bool = True`; `setup_window_minutes: int = 60` (0 = no time limit, else 1–10080); `setup_code: SecretStr | None = None`, secret, empty value = unset, at least 12 characters when set), `src/text_extraction/managed_keys.py` (`async setup_state() -> SetupState`, `async complete_setup(name: str, code: str | None) -> tuple[ManagedKey, str]`, `async mark_started() -> None`), `src/text_extraction/app.py` (lifespan calls `mark_started()`), `src/text_extraction/ui/routes.py` (`GET /ui` shows the setup box instead of the login box while setup is open; `POST /ui/run/setup`)
 - Create: `src/text_extraction/ui/templates/setup.html`
+- Modify: `.env.example` (active `SETUP_CODE=` line, `SETUP_ENABLED=true`, `SETUP_WINDOW_MINUTES=60`), `docs/configuration.md`, Helm values config (not `SETUP_CODE`, ruling R4), locales en/de
 - Test: `tests/test_setup.py`, `tests/ui/test_setup_box.py`
 
 **Interfaces:**
-- Setup is open only while `SETUP_CODE` is set **and** Valkey has no `apikeys:setup-done`. `complete_setup` compares the code with `hmac.compare_digest`, creates an admin managed key with the given name (`created_by: "setup"`), sets `apikeys:setup-done` (SET NX, so two parallel calls give one admin), returns the raw key once. Wrong code: 403 `forbidden`; more than 10 failed attempts per hour in total (`setup:fail:{hour}` counter): 429 `rate_limited`. Closed: 404 `not_found`. Not in OpenAPI; the code and key are never logged.
-- UI: setup box (name, code) → key box with copy button and "log in now" button that stores the key like the login box does.
+- `SetupState = Literal["open", "closed", "expired"]`. Setup is `open` only while `SETUP_ENABLED`, AUTH_MODE=api_key, the store exists, Valkey has no `apikeys:setup-done`, **and** (window 0 or now < `apikeys:setup-started` + window). `mark_started()` sets `apikeys:setup-started` to now at every API start while setup is not done (a redeploy/restart reopens the window). `expired` = not done but the window passed (the page then says: "Setup time is over. Deploy or restart the service again to reopen it for 60 minutes, or log in with the admin key from the init log.").
+- `complete_setup`: when `SETUP_CODE` is set, the code must match (`hmac.compare_digest`), else 403 `forbidden`; claims `apikeys:setup-done` with SET NX **before** creating (two parallel calls give one admin; the loser gets 404 `not_found`, setup closed); creates an admin managed key (`created_by: "setup"`); returns the raw key once. More than 10 failed attempts per hour in total (`apikeys:setup-fail:{hour}`): 429 `rate_limited`. Closed or expired: 404 `not_found`. Not in OpenAPI; the code and key are never logged.
+- UI: setup box (name; the code field only when `SETUP_CODE` is set) → key box with copy button, "Shown only once." and a "Log in now" button that stores the key like the login box does. Texts en/de.
 
-- [ ] Failing tests: open/closed matrix (no code, code + not done, code + done); right code creates one admin key and closes; parallel `gather` gives exactly one key; wrong code 403 and the 11th failure 429; code shorter than 12 refused at startup (`ConfigError`); nothing with the code or key in captured logs.
+- [ ] Failing tests: open/closed/expired matrix (enabled flag, done flag, window passed, window 0); `mark_started` reopens after the window when not done and does nothing once done; right (or no required) code creates one admin key and closes; parallel `gather` gives exactly one key; wrong code 403 and the 11th failure 429; code shorter than 12 refused at startup (`ConfigError`), empty `SETUP_CODE=` means unset; nothing with the code or key in captured logs; `GET /ui` shows setup box only while open.
 - [ ] Run → FAIL; implement; run → PASS; commit `One-time first-admin setup`.
 
 ### Task 6: Docs, packages, changelog
