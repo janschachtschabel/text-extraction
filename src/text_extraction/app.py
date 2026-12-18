@@ -38,6 +38,7 @@ from text_extraction.info import InfoData, service_info
 from text_extraction.jobs import JobStore
 from text_extraction.jobs_api import batch_body_limit
 from text_extraction.jobs_api import router as jobs_router
+from text_extraction.keys_api import router as keys_router
 from text_extraction.llm_dispatch import LlmDispatcher, llm_queue
 from text_extraction.managed_keys import ManagedKeyStore
 from text_extraction.mcp_server.gate import McpGate
@@ -393,6 +394,8 @@ def create_public_app(
     app.include_router(jobs_router)
     app.include_router(site_router)
     app.include_router(search_router)
+    if app.state.managed_keys is not None:
+        app.include_router(keys_router)
 
     @app.get("/v1/info", dependencies=[Depends(rate_limited)])
     async def info(

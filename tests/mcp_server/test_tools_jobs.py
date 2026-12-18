@@ -717,6 +717,7 @@ def test_every_public_route_has_a_tool(client: TestClient) -> None:
         (method.upper(), path)
         for path, operations in spec["paths"].items()
         for method in operations
+        if not path.startswith("/v1/admin/")  # key management is REST only (package 27)
     }
     tools = {tool["name"] for tool in rpc(client, "tools/list", headers=AUTH)["result"]["tools"]}
 
