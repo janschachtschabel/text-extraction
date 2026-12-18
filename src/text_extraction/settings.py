@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     auth_mode: Literal["api_key", "none"] = "api_key"
     api_keys: list[ApiKey] = []  # secret; JSON list in env API_KEYS
     api_keys_file: Path | None = None  # JSON file with the same shape, merged with API_KEYS
+    api_keys_managed_enabled: bool = True  # admins create and revoke keys at runtime (Valkey)
+    api_keys_refresh_seconds: float = Field(default=5, ge=1, le=60)  # pod re-reads managed keys
+    api_keys_managed_max: int = Field(default=1000, ge=1, le=100000)  # most managed keys
     # Under AUTH_MODE=none: the Host names the public app answers (M3/S4); "*" switches it off.
     allowed_hosts: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1", "[::1]", "api"]
     valkey_url: str = "redis://localhost:6379/0"  # secret when it carries a password

@@ -167,6 +167,9 @@ helm install text-extraction ./deploy/helm/text-extraction \
 | `config.LOG_FORMAT` | `json` | `json` or `console`. |
 | `config.AUTH_MODE` | `api_key` | `api_key` or `none`. |
 | `config.ALLOWED_HOSTS` | `"localhost,127.0.0.1,[::1],api"` | Under `AUTH_MODE=none`: the `Host` names the API answers (others get 400); add the Service's name, or `*`. |
+| `config.API_KEYS_MANAGED_ENABLED` | `"true"` | Admins create and revoke API keys at runtime; they are stored hashed in Valkey. |
+| `config.API_KEYS_REFRESH_SECONDS` | `"5"` | How often a pod re-reads the managed keys (1 to 60). |
+| `config.API_KEYS_MANAGED_MAX` | `"1000"` | Most managed keys (1 to 100000). |
 | `config.RATE_LIMIT_ENABLED` | `"true"` | Inbound rate limit per API key. |
 | `config.RATE_LIMIT_PER_MINUTE` | `"60"` | Default limit per key. |
 | `config.CONVERT_CONCURRENCY` | `"2"` | Conversions at once per pod. The memory limit is sized for it. |

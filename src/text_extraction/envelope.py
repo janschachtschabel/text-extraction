@@ -25,7 +25,7 @@ class ErrorCode(StrEnum):
     (a fault of the service).
 
     The API's own 4xx answers: `invalid_request` (400, 413, 415, 422), `unauthorized` (401),
-    `forbidden` (403), `not_found` (404). See docs/architecture.md.
+    `forbidden` (403), `not_found` (404), `conflict` (409). See docs/architecture.md.
     """
 
     INVALID_URL = "invalid_url"
@@ -57,6 +57,7 @@ class ErrorCode(StrEnum):
     UNAUTHORIZED = "unauthorized"
     FORBIDDEN = "forbidden"
     NOT_FOUND = "not_found"
+    CONFLICT = "conflict"
 
 
 class ErrorInfo(BaseModel):
