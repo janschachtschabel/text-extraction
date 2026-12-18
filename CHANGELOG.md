@@ -9,6 +9,20 @@ in the image tags; a release is the Git tag `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
+### Changed
+
+- `.env.example` has `TEXT_EXTRACTION_VERSION=` (empty: the newest 0.1.x release) and
+  `API_PORT=8080` as active lines, so a Docker panel's variable editor (Hostinger's) shows them
+  next to `DOMAIN`. An existing `.env` is unchanged.
+- SearXNG 2026.11.6-ac11e14c5 (was 2026.11.2-cccbc9e15) in both compose files and the Helm chart
+  (Dependabot #74).
+- CI: `astral-sh/setup-uv` 10.4.0 and `azure/setup-helm` 5.1.0 (Dependabot #76).
+
+### Documentation
+
+- Installation guide, Hostinger: what to do when a deploy stops while pulling an image
+  (`failed to copy: … connection timed out`); what `API_PORT` sets.
+
 ## [0.1.16] - 2026-11-19
 
 ### Changed

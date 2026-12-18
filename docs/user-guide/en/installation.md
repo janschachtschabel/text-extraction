@@ -138,7 +138,8 @@ repository. Plan a VPS with 8 GB of memory or more: with every worker the stack 
    `admin_key`).
 3. Edit the project: set `DOMAIN` in `.env` (for example the VPS host name
    `srvNNNNNN.hstgr.cloud` or your own domain with an A record pointing at the VPS), optionally
-   `API_PORT=127.0.0.1:8080`, then deploy again. Traefik gets the certificate itself. Until
+   `API_PORT` (the host port, default `8080`; `127.0.0.1:8080` lets only HTTPS through Traefik
+   reach the API), then deploy again. Traefik gets the certificate itself. Until
    `DOMAIN` is set, Traefik's log shows an error about an empty `Host()` rule: that is harmless.
 4. Open `https://<DOMAIN>/ui` and log in with the key.
 5. Optional, more keys: create them in the web console with `--new-key` and enter them in the
@@ -153,6 +154,15 @@ cat /docker/text-extraction/.build.log                 # the real error of a fai
 cd /docker/text-extraction && docker compose logs init  # the admin key
 docker compose run --rm -T init text-extraction-init --show-admin-key
 docker compose logs api | tail -n 20                   # why the API does not start
+```
+
+If `.build.log` ends in `failed to copy: … connection timed out` (or another error while an image
+is pulling), the connection to ghcr.io broke off during a download; the compose file is fine.
+The images that arrived stay on the server, so deploying again downloads only the rest. If it
+breaks off again, download the images in the web console first, then deploy again:
+
+```bash
+cd /docker/text-extraction && docker compose pull       # only the missing images; repeat if it stops
 ```
 
 #### Update on Hostinger

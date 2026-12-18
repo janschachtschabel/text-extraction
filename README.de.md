@@ -158,7 +158,7 @@ führen Sie `docker compose up -d --wait` aus: Die `docker-compose.yml` im Haupt
 jedem `docker compose up` und jedem Neu-Bereitstellen die neueste Version `0.1.x` (Tag `0.1`,
 `pull_policy: always`); ein Container, den Docker nur neu startet, behält sein Image, und
 laufende Container aktualisiert nichts von selbst. Jedes `up` braucht deshalb ghcr.io. Setzen Sie
-`TEXT_EXTRACTION_VERSION` in `.env` nur, um eine Version festzuhalten, etwa `0.1.10`; entfernen
+`TEXT_EXTRACTION_VERSION` in `.env` nur, um eine Version festzuhalten, etwa `0.1.10`; leeren
 Sie einen alten festen Wert, damit wieder die neueste geladen wird. Ihre `.env` bleibt erhalten,
 und ein Wert darin geht einem geänderten Standard vor: Vergleichen Sie sie nach einem Update mit
 `.env.example`.

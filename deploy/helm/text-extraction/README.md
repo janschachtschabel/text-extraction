@@ -331,7 +331,7 @@ helm install text-extraction ./deploy/helm/text-extraction \
 | `ingress.hosts` | one example host, path `/` | List of `host` with `paths` (`path`, `pathType`). |
 | `ingress.tls` | `[]` | |
 | `searxng.enabled` | `false` | Deploy SearXNG for web search and point the API pods' `SEARCH_URL` at it (a `config.SEARCH_URL` entry is then ignored). Search itself is `config.SEARCH_ENABLED` (`"false"`). |
-| `searxng.image.repository` / `tag` / `pullPolicy` | `searxng/searxng` / `2026.11.2-cccbc9e15` / `IfNotPresent` | The tag the compose files run. |
+| `searxng.image.repository` / `tag` / `pullPolicy` | `searxng/searxng` / `2026.11.6-ac11e14c5` / `IfNotPresent` | The tag the compose files run. |
 | `searxng.replicaCount` | `1` | |
 | `searxng.secret.existingSecret` | `""` | Your own Secret with SearXNG's `server.secret_key`; without it the chart generates one. |
 | `searxng.secret.existingSecretKey` | `SEARXNG_SECRET` | Key inside that Secret (also used for the chart-managed one). |
