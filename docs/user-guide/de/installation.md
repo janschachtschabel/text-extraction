@@ -142,7 +142,8 @@ braucht der Stack im Leerlauf etwa 6 GiB.
    `init_admin_key_created`, Feld `admin_key`).
 3. Das Projekt bearbeiten: `DOMAIN` in `.env` setzen (etwa den VPS-Hostnamen
    `srvNNNNNN.hstgr.cloud` oder Ihre eigene Domain mit einem A-Eintrag auf den VPS), wahlweise
-   `API_PORT=127.0.0.1:8080`, dann erneut bereitstellen. Das Zertifikat holt Traefik selbst.
+   `API_PORT` (der Port auf dem Server, Standard `8080`; `127.0.0.1:8080` lässt die API nur über
+   HTTPS durch Traefik erreichen), dann erneut bereitstellen. Das Zertifikat holt Traefik selbst.
    Solange `DOMAIN` leer ist, zeigt das Traefik-Log einen Fehler zu einer leeren `Host()`-Regel:
    Der ist harmlos.
 4. `https://<DOMAIN>/ui` öffnen und mit dem Schlüssel anmelden.
@@ -158,6 +159,16 @@ cat /docker/text-extraction/.build.log                 # the real error of a fai
 cd /docker/text-extraction && docker compose logs init  # the admin key
 docker compose run --rm -T init text-extraction-init --show-admin-key
 docker compose logs api | tail -n 20                   # why the API does not start
+```
+
+Endet `.build.log` mit `failed to copy: … connection timed out` (oder einem anderen Fehler beim
+Laden eines Images), ist die Verbindung zu ghcr.io während eines Downloads abgebrochen; die
+Compose-Datei ist in Ordnung. Die angekommenen Images bleiben auf dem Server, ein erneutes
+Bereitstellen lädt also nur den Rest. Bricht es wieder ab, laden Sie die Images zuerst in der
+Webkonsole und stellen dann erneut bereit:
+
+```bash
+cd /docker/text-extraction && docker compose pull       # only the missing images; repeat if it stops
 ```
 
 #### Auf Hostinger aktualisieren

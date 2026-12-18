@@ -40,10 +40,18 @@ INTENTIONAL_DIFFERENCES: dict[str, str] = {
     # Read by docker compose only (not Settings fields).
     "VALKEY_PASSWORD": "compose only",
     "DOMAIN": "compose only (root docker-compose.yml, Traefik labels)",
+    "TEXT_EXTRACTION_VERSION": "compose only (root docker-compose.yml, image tag)",
+    "API_PORT": "compose only (root docker-compose.yml, published host port)",
     # api_key is the code default, but the check below needs a Settings without keys: it is
     # compared with the field default directly (see test_auth_mode_is_the_code_default).
     "AUTH_MODE": "compared with the field default directly",
 }
+
+
+# Entries above that are no Settings field (compose only) or are checked by their own test.
+_NOT_SETTINGS_FIELDS_OR_CHECKED_APART = frozenset(
+    {"AUTH_MODE", "VALKEY_PASSWORD", "DOMAIN", "TEXT_EXTRACTION_VERSION", "API_PORT", "API_KEYS"}
+)
 
 
 def _env_example() -> dict[str, str]:
@@ -100,7 +108,7 @@ def test_every_difference_is_still_a_difference(monkeypatch: pytest.MonkeyPatch)
         shipped |= _helm_config(path)
     stale = []
     for name in INTENTIONAL_DIFFERENCES:
-        if name not in shipped or name in {"AUTH_MODE", "VALKEY_PASSWORD", "DOMAIN", "API_KEYS"}:
+        if name not in shipped or name in _NOT_SETTINGS_FIELDS_OR_CHECKED_APART:
             continue
         monkeypatch.undo()
         default = getattr(_settings(monkeypatch), name.lower())
