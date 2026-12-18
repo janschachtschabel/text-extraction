@@ -24,6 +24,7 @@ from typing import Any, Final, Literal
 from text_extraction.compliance import ComplianceMode
 from text_extraction.file_api import PATH as FILE_PATH
 from text_extraction.info import offered_features
+from text_extraction.keys_api import PATH as KEYS_PATH
 from text_extraction.search_api import PATH as SEARCH_PATH
 from text_extraction.settings import Settings
 from text_extraction.site_api import PATH as SITE_PATH
@@ -112,6 +113,10 @@ OPERATIONS: Final[Mapping[str, Operation]] = MappingProxyType(
         "job": Operation("GET", "/v1/jobs/{job_id}", ""),
         "artifact": Operation("GET", "/v1/jobs/{job_id}/artifacts/{name}", ""),
         "cancel": Operation("DELETE", "/v1/jobs/{job_id}", ""),
+        # The "Access" tab (package 27): create, list and revoke managed keys.
+        "keys": Operation("POST", KEYS_PATH, "forms/keys.html"),
+        "keys-list": Operation("GET", KEYS_PATH, ""),
+        "keys-revoke": Operation("DELETE", KEYS_PATH + "/{name}", ""),
     }
 )
 

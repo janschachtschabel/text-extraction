@@ -1,0 +1,39 @@
+{#- The keys of the Access tab (package 27), the content of #apikeys-list: keys of API_KEYS first
+(no revoke button: they change only in the configuration), then the managed keys by name. A
+managed key that a configured key of the same name shadows says so and keeps its button. Ids
+come from the position: a name can be listed twice (configured and shadowed). -#}
+{% if list_error %}
+<div class="error" role="alert">
+  <p>{{ t(list_error) }}</p>
+  {% with detail=list_error_detail, detail_lines=none %}{% include "api_detail.html" %}{% endwith %}
+</div>
+{% elif keys %}
+<ul class="key-entries">
+  {% for key in keys %}
+  {% set entry_id = "apikeys-entry-" ~ loop.index %}
+  <li class="key-entry{% if key['shadowed'] %} key-entry-shadowed{% endif %}" data-name="{{ key['name'] }}" data-source="{{ key['source'] }}">
+    <div class="key-head">
+      <h4 class="key-name" id="{{ entry_id }}">{{ key["name"] }}</h4>
+      <span class="pill pill-neutral">{{ t("apikeys.role_pill", role=key["role"]) }}</span>
+      <span class="pill {{ 'pill-success' if key['source'] == 'managed' else 'pill-neutral' }}">{{ t("apikeys.source." ~ key["source"]) }}</span>
+    </div>
+    <dl class="key-facts">
+      <div><dt>{{ t("apikeys.rate_limit") }}</dt><dd>{% if key["rate_limit_per_minute"] %}{{ t("apikeys.per_minute", count=key["rate_limit_per_minute"]) }}{% else %}{{ t("apikeys.rate_default", count=rate_limit_default) }}{% endif %}</dd></div>
+      {% if key["source"] == "managed" %}
+      <div><dt>{{ t("apikeys.created_at") }}</dt><dd>{% if key["created"] %}<time datetime="{{ key['created']['iso'] }}">{{ key["created"]["shown"] }}</time>{% endif %}{% if key["created_by"] %} {{ t("apikeys.created_by", name=key["created_by"]) }}{% endif %}</dd></div>
+      <div><dt>{{ t("apikeys.last_used") }}</dt><dd>{% if key["last_used"] %}<time datetime="{{ key['last_used']['iso'] }}">{{ key["last_used"]["shown"] }}</time>{% else %}{{ t("apikeys.never") }}{% endif %}</dd></div>
+      {% endif %}
+    </dl>
+    {% if key["shadowed"] %}<p class="hint key-shadowed">{{ t("apikeys.shadowed") }}</p>{% endif %}
+    {% if key["source"] == "managed" %}
+    <form class="key-revoke" hx-post="/ui/run/keys/revoke" hx-target="#result" hx-swap="innerHTML" hx-confirm="{{ t('apikeys.revoke_confirm', name=key['name']) }}">
+      <input type="hidden" name="name" value="{{ key['name'] }}">
+      <button type="submit" class="secondary danger" data-refocus="apikeys-list" aria-label="{{ t('apikeys.revoke_named', name=key['name']) }}">{{ t("apikeys.revoke") }}</button>
+    </form>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="hint">{{ t("apikeys.none") }}</p>
+{% endif %}

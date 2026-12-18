@@ -1,0 +1,27 @@
+{#- The "Access" tab (package 27): the form creates a key (its answer, with the raw key, goes to
+#result), the list below loads with the application (a refresh: not announced) and is
+rendered again after a create or a revoke (out of band). The name's pattern is the API's name
+rule; the API checks it again. -#}
+<form id="apikeys-form" class="op" hx-post="/ui/run/keys" hx-target="#result" hx-swap="innerHTML">
+  <label for="apikeys-name">{{ t("apikeys.name") }}</label>
+  <input id="apikeys-name" name="name" type="text" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}" autocomplete="off" spellcheck="false" aria-describedby="apikeys-name-hint">
+  <p class="hint" id="apikeys-name-hint">{{ t("hint.apikeys_name") }}</p>
+  <label for="apikeys-role">{{ t("apikeys.role") }}</label>
+  <select id="apikeys-role" name="role" aria-describedby="apikeys-role-hint">
+    {% for role in ("user", "admin") %}<option value="{{ role }}"{% if loop.first %} selected{% endif %}>{{ role }}</option>{% endfor %}
+  </select>
+  <p class="hint" id="apikeys-role-hint">{{ t("hint.apikeys_role") }}</p>
+  <label for="apikeys-limit">{{ t("apikeys.rate_limit") }}</label>
+  <input id="apikeys-limit" name="rate_limit_per_minute" type="number" min="1" step="1" inputmode="numeric" aria-describedby="apikeys-limit-hint">
+  <p class="hint" id="apikeys-limit-hint">{{ t("hint.apikeys_limit", count=rate_limit_default, setting=code("RATE_LIMIT_PER_MINUTE")) }}</p>
+  <button type="submit">{{ t("apikeys.create") }}</button>
+</form>
+<section class="keys-section" aria-labelledby="apikeys-list-title">
+  <div class="keys-head">
+    <h3 id="apikeys-list-title">{{ t("apikeys.list_title") }}</h3>
+    <button type="button" class="secondary" hx-post="/ui/run/keys/list" hx-target="#apikeys-list" hx-swap="innerHTML">{{ t("apikeys.refresh") }}</button>
+  </div>
+  <div id="apikeys-list" class="keys-list" tabindex="-1" aria-labelledby="apikeys-list-title" data-refresh hx-post="/ui/run/keys/list" hx-trigger="load" hx-swap="innerHTML">
+    <p class="hint">{{ t("apikeys.loading") }}</p>
+  </div>
+</section>

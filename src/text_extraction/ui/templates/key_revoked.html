@@ -1,0 +1,12 @@
+{#- A key the Access tab revoked (package 27); the list follows out of band. -#}
+<article class="result-view key-revoked" data-announce="{{ t('apikeys.revoked', name=name) }}">
+  <header class="answer">
+    <span class="badge badge-success pill pill-success" data-value="success">{{ t("status.success") }}</span>
+    <span class="http-status">HTTP 200</span>
+  </header>
+  <section class="card block" aria-labelledby="apikeys-revoked-title">
+    <h3 id="apikeys-revoked-title">{{ t("apikeys.revoked", name=name) }}</h3>
+    <p>{{ t("apikeys.stops_within", seconds=refresh_seconds) }}</p>
+  </section>
+</article>
+<div id="apikeys-list" hx-swap-oob="innerHTML">{% include "keys_list.html" %}</div>

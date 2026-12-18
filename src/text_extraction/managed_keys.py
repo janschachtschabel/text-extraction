@@ -28,7 +28,9 @@ _log = structlog.get_logger(__name__)
 
 KEYS_HASH = "apikeys"
 USED_HASH = "apikeys:used"
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+# The rule of a key name. It starts with a letter or digit and holds no "/", so a name is a safe
+# URL path segment (never "." or "..").
+KEY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _TOUCH_INTERVAL_SECONDS = 60
 
 Role = Literal["user", "admin"]
@@ -150,7 +152,7 @@ class ManagedKeyStore:
     async def create(
         self, name: str, role: Role, rate_limit_per_minute: int | None, created_by: str
     ) -> tuple[ManagedKey, str]:
-        if not _NAME.fullmatch(name) or name in self._reserved:
+        if not KEY_NAME.fullmatch(name) or name in self._reserved:
             raise KeyNameError("invalid or reserved key name")
         if await self._client.hlen(KEYS_HASH) >= self._max:
             raise KeyLimitError(f"at most {self._max} managed keys")

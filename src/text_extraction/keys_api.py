@@ -7,7 +7,7 @@ The keys live in Valkey (``managed_keys.ManagedKeyStore``); the router is includ
 and no log line carries a body.
 """
 
-from typing import Annotated, Final, Literal
+from typing import Annotated, Any, Final, Literal
 
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
@@ -26,7 +26,16 @@ from text_extraction.managed_keys import (
 )
 from text_extraction.ratelimit import rate_limited
 
-__all__ = ["PATH", "KeyCreate", "KeyCreated", "KeyInfo", "KeyRevoked", "KeysList", "router"]
+__all__ = [
+    "PATH",
+    "KeyCreate",
+    "KeyCreated",
+    "KeyInfo",
+    "KeyRevoked",
+    "KeysList",
+    "listed_keys",
+    "router",
+]
 
 PATH = "/v1/admin/keys"
 _NO_STORE: Final = {"Cache-Control": "no-store"}
@@ -127,9 +136,18 @@ async def list_keys(request: Request) -> Envelope[KeysList]:
     in `API_KEYS`, so the key does not work). Hashes and raw keys are never listed.
 
     Admin only. 503 while the key store (Valkey) is unavailable."""
-    configured = request.app.state.settings.api_keys
+    return Envelope(status="success", data=KeysList(keys=await listed_keys(request.app.state)))
+
+
+async def listed_keys(state: Any) -> list[KeyInfo]:
+    """The keys ``GET /v1/admin/keys`` lists, read from the app state ``state`` (its settings
+    and its key store): the core the route and the playground's "Access" tab share. It checks
+    neither the key nor the rate limit; 503 `ServiceError` while the key store is
+    unavailable."""
+    configured = state.settings.api_keys
+    store: ManagedKeyStore = state.managed_keys
     try:
-        managed = await _store(request).list()
+        managed = await store.list()
     except (RedisError, OSError) as error:
         _log_failure(error)
         raise _unavailable() from None
@@ -144,7 +162,7 @@ async def list_keys(request: Request) -> Envelope[KeysList]:
         for key in configured
     ]
     keys += [_info(key, key.name in names) for key in managed]
-    return Envelope(status="success", data=KeysList(keys=keys))
+    return keys
 
 
 @router.post(

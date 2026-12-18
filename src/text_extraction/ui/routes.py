@@ -58,6 +58,7 @@ from text_extraction.ui.i18n import (
     run_language,
 )
 from text_extraction.ui.job_views import add_job_routes
+from text_extraction.ui.keys_views import add_key_routes, managed_keys_offered
 from text_extraction.ui.previews import FAILED, SHOWN, SKIP_REASONS, load_previews
 from text_extraction.ui.results import curl_line, render_result
 from text_extraction.ui.security import (
@@ -133,12 +134,19 @@ SEARCH_TAB: Final = Tab(
 )
 
 
-def shown_tabs(features: FeatureOffer) -> tuple[Tab, ...]:
+# The "Access" tab (package 27): shown last, only to an admin key while the service has the
+# managed-key routes (`managed_keys_offered`).
+ACCESS_TAB: Final = Tab(
+    "access", "tab.access", "help.access.intro", "forms/keys.html", "installation"
+)
+
+
+def shown_tabs(features: FeatureOffer, *, keys: bool = False) -> tuple[Tab, ...]:
     """The tabs a caller sees: ``TABS``, with the Search tab before Info while its key can search
-    (``features.search``)."""
-    if not features.search:
-        return TABS
-    return (*TABS[:-1], SEARCH_TAB, TABS[-1])
+    (``features.search``) and the Access tab after Info with ``keys`` (an admin key while the
+    service has managed keys)."""
+    tabs = TABS if not features.search else (*TABS[:-1], SEARCH_TAB, TABS[-1])
+    return (*tabs, ACCESS_TAB) if keys else tabs
 
 
 NO_FILE: Final = Message("form.no_file")
@@ -153,7 +161,8 @@ def _app_context(settings: Settings, name: str, role: str) -> dict[str, Any]:
         "role": role,
         "auth_none": settings.auth_mode == "none",
         "banner": BANNER,
-        "tabs": shown_tabs(features),
+        "tabs": shown_tabs(features, keys=role == "admin" and managed_keys_offered(settings)),
+        "rate_limit_default": settings.rate_limit_per_minute,
         "help_url": partial(help_url, settings),
         "access": access_offer(role, settings),
         "browser_enabled": settings.browser_enabled,
@@ -381,6 +390,7 @@ def create_ui_router(settings: Settings) -> APIRouter:
         return await _preview_view(request, settings)
 
     add_job_routes(run, settings)
+    add_key_routes(run, settings)
 
     router.include_router(run)
     return router

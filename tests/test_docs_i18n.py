@@ -29,7 +29,7 @@ from text_extraction.settings import Settings
 from text_extraction.site.types import SiteStructureRequest
 from text_extraction.structured.types import StructuredStrategy
 from text_extraction.ui.i18n import CATALOGUES, LANGUAGES, Language, help_url
-from text_extraction.ui.routes import SEARCH_TAB, TABS
+from text_extraction.ui.routes import ACCESS_TAB, SEARCH_TAB, TABS
 
 ROOT = Path(__file__).resolve().parent.parent
 GUIDE = ROOT / "docs" / "user-guide"
@@ -488,13 +488,13 @@ def test_readme_has_no_moved_section(readme: Path) -> None:
 
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_every_help_link_has_its_page(language: Language) -> None:
-    """The help link of every tab, the Search tab included, opens a guide page that exists in the
-    tab's language."""
+    """The help link of every tab, the Search and Access tabs included, opens a guide page that
+    exists in the tab's language."""
     settings = Settings(auth_mode="none")  # the default UI_DOCS_BASE_URL
     prefix = f"{settings.ui_docs_base_url}/"
     assert settings.ui_docs_base_url.endswith("/" + GUIDE.relative_to(ROOT).as_posix())
     missing = []
-    for tab in (*TABS, SEARCH_TAB):
+    for tab in (*TABS, SEARCH_TAB, ACCESS_TAB):
         url = help_url(settings, language, tab.help_page)
         assert url.startswith(prefix)
         if not (GUIDE / url.removeprefix(prefix)).is_file():

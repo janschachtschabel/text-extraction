@@ -1,0 +1,26 @@
+{#- A key the Access tab created (package 27): the raw key, shown only in this answer, in a
+read-only field, the hand-over sentence for the key's holder and a copy button for each (ui.js
+reveals them where the clipboard API exists); the list follows out of band. -#}
+<article class="result-view key-created" data-announce="{{ t('apikeys.created', name=created['name']) }} {{ t('apikeys.once') }}">
+  <header class="answer">
+    <span class="badge badge-success pill pill-success" data-value="success">{{ t("status.success") }}</span>
+    <span class="http-status">HTTP 201</span>
+  </header>
+  <section class="card block key-box" aria-labelledby="apikeys-created-title">
+    <h3 id="apikeys-created-title">{{ t("apikeys.created", name=created["name"]) }}</h3>
+    <p class="notice key-once" id="apikeys-created-once" role="note">{{ t("apikeys.once") }}</p>
+    <label for="apikeys-created-key">{{ t("apikeys.key") }}</label>
+    <input id="apikeys-created-key" class="key-value" type="text" readonly value="{{ key }}" autocomplete="off" spellcheck="false" aria-describedby="apikeys-created-once">
+    <p class="key-handover" id="apikeys-handover">{{ t("apikeys.handover", base=base, key=key) }}</p>
+    <div class="toolbar">
+      <button type="button" class="secondary copy" data-action="copy" data-copy-from="apikeys-created-key" hidden>{{ t("apikeys.copy_key") }}</button>
+      <button type="button" class="secondary copy" data-action="copy" data-copy-from="apikeys-handover" hidden>{{ t("apikeys.copy_handover") }}</button>
+    </div>
+    <dl class="facts">
+      <div class="fact"><dt>{{ t("result.role") }}</dt><dd>{{ created["role"] }}</dd></div>
+      <div class="fact"><dt>{{ t("apikeys.rate_limit") }}</dt><dd>{% if created["rate_limit_per_minute"] %}{{ t("apikeys.per_minute", count=created["rate_limit_per_minute"]) }}{% else %}{{ t("apikeys.rate_default", count=rate_limit_default) }}{% endif %}</dd></div>
+    </dl>
+    <p class="hint">{{ t("apikeys.works_within", seconds=refresh_seconds) }}</p>
+  </section>
+</article>
+<div id="apikeys-list" hx-swap-oob="innerHTML">{% include "keys_list.html" %}</div>

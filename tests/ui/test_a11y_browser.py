@@ -23,12 +23,14 @@ from tests.ui.test_a11y_markup import AXE_FILE
 from tests.ui.test_playground_browser import PAGES, _page, browsing, serving
 from text_extraction.settings import ApiKey, Settings
 from text_extraction.ui.i18n import LANGUAGES, Language, translate
-from text_extraction.ui.routes import TABS
+from text_extraction.ui.routes import ACCESS_TAB, TABS
 
 pytestmark = pytest.mark.browser
 expect.set_options(timeout=45_000)  # a job's view refreshes every 3 s
 
 ADMIN_KEY = "admin-key-0123456789-raw-secret"
+# The tabs an admin key sees while managed keys are on (the default): the Access tab last.
+ADMIN_TABS: Final = (*TABS, ACCESS_TAB)
 # The WCAG levels the playground meets (Global Constraints: WCAG 2.2 A and AA).
 AXE_TAGS: Final = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]
 # A page that answers after this many seconds, so a request or a job stays visibly running.
@@ -201,7 +203,7 @@ def test_axe_finds_no_violations(ui: tuple[str, str], language: Language) -> Non
         page.wait_for_selector("#app-shell")
         expect(page.locator("#result .result-empty")).to_be_visible()
         found += _axe(page, "empty result card")
-        for tab in TABS:
+        for tab in ADMIN_TABS:
             page.click(f"#tab-{tab.name}")
             expect(page.locator(f"#panel-{tab.name}")).to_be_visible()
             for summary in page.locator(f"#panel-{tab.name} details.advanced > summary").all():
@@ -287,7 +289,7 @@ def test_axe_finds_no_violations_on_a_phone(ui: tuple[str, str], language: Langu
         page.wait_for_selector("#app-shell")
         expect(page.locator("#result .result-empty")).to_be_visible()
         found += _axe(page, "phone empty result card")
-        for tab in TABS:
+        for tab in ADMIN_TABS:
             page.click(f"#tab-{tab.name}")
             expect(page.locator(f"#panel-{tab.name}")).to_be_visible()
             for summary in page.locator(f"#panel-{tab.name} details.advanced > summary").all():
@@ -353,7 +355,7 @@ def test_axe_finds_no_violations_with_maximum_extraction_on(
 
 def test_tabs_follow_the_aria_keyboard_pattern(ui: tuple[str, str]) -> None:
     url, _ = ui
-    names = [tab.name for tab in TABS]
+    names = [tab.name for tab in ADMIN_TABS]
 
     def selected(page: Page) -> list[Any]:
         state: list[Any] = page.evaluate(

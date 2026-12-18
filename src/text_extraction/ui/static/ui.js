@@ -26,7 +26,8 @@
  * Copy (P15-R1, P15-S4): a result's "Copy" button (data-action=copy) is rendered hidden and
  * shown only where the clipboard API exists (a secure context); without this script it stays
  * hidden. It writes the text of the result's first pre.content (the source shown) to the
- * clipboard and says in #ui-status whether the browser allowed it.
+ * clipboard, or with data-copy-from the value or text of the element of that id (the Access
+ * tab's new key), and says in #ui-status whether the browser allowed it.
  *
  * Tabs: the WAI-ARIA tabs pattern, with a roving tabindex; the arrow keys, Home and End move the
  * focus and the selection.
@@ -293,15 +294,21 @@
   document.addEventListener("DOMContentLoaded", showCopy);
   document.addEventListener("htmx:load", showCopy);
 
-  // Writes the text shown in the button's result (its first pre.content) to the clipboard.
+  // Writes the text shown in the button's result (its first pre.content), or the value or text
+  // of the element its data-copy-from names, to the clipboard.
   function copyResult(button) {
+    var from = button.getAttribute("data-copy-from");
     var view = button.closest(".result-view");
-    var source = view ? view.querySelector("pre.content") : null;
+    var source = from ? document.getElementById(from) : null;
+    if (!from && view) {
+      source = view.querySelector("pre.content");
+    }
     if (!source || !canCopy()) {
       announceAgain(text("copy-failed"));
       return;
     }
-    navigator.clipboard.writeText(source.textContent).then(
+    var value = source instanceof HTMLInputElement ? source.value : source.textContent;
+    navigator.clipboard.writeText(value).then(
       function () {
         announceAgain(text("copied"));
       },
@@ -1121,7 +1128,8 @@
   // focused element's id; when the new content has none, the focus would fall to the page and a
   // keyboard user's next key would start from nowhere. So: after a login the selected tab (the
   // tab list is where the application starts) or, after a refused key, the key field; after a
-  // swap that removed the focused element of a progress view, the view itself.
+  // swap that removed the focused element, the element its data-refocus names (the Access tab's
+  // list after a revoke) or the progress view it was in.
   var focusedBeforeSwap = null;
 
   document.addEventListener("htmx:beforeSwap", function () {
@@ -1144,7 +1152,9 @@
     if (!lost || (active && active !== document.body)) {
       return;
     }
-    var view = root.closest(".jobs-view") || root.querySelector(".jobs-view");
+    var refocus = before.getAttribute("data-refocus");
+    var view = (refocus && document.getElementById(refocus)) ||
+      root.closest(".jobs-view") || root.querySelector(".jobs-view");
     if (view) {
       view.focus({ preventScroll: true });
     }
