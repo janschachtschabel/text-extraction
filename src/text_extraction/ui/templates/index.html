@@ -9,7 +9,9 @@
   </div>
 </header>
 <main id="app" tabindex="-1">
-{% if login %}
+{% if login and setup %}
+{% include "setup.html" %}
+{% elif login %}
 {% include "login.html" %}
 {% else %}
 {% include "app.html" %}

@@ -1,0 +1,15 @@
+{#- The first admin key the setup created (package 27): the raw key, shown only in this answer,
+in a read-only field (no language switch: its reload would lose the key), a copy button (ui.js
+reveals it where the clipboard API exists) and "Log in now", which stores the key and logs in as
+the login box does (ui.js, data-key-from). -#}
+<section class="login card setup key-box" id="setup" aria-labelledby="setup-done-title" data-announce="{{ t('setup.created', name=created_name) }} {{ t('apikeys.once') }}">
+  <h2 id="setup-done-title">{{ t("setup.created", name=created_name) }}</h2>
+  <p class="notice key-once" id="setup-key-once" role="note">{{ t("apikeys.once") }}</p>
+  <label for="setup-key">{{ t("apikeys.key") }}</label>
+  <input id="setup-key" class="key-value" type="text" readonly value="{{ key }}" autocomplete="off" spellcheck="false" aria-describedby="setup-key-once setup-key-hint">
+  <p class="hint" id="setup-key-hint">{{ t("setup.keep") }}</p>
+  <div class="toolbar">
+    <button type="button" class="secondary copy" data-action="copy" data-copy-from="setup-key" hidden>{{ t("apikeys.copy_key") }}</button>
+  </div>
+  <button type="button" class="setup-login" data-action="setup-login" data-key-from="setup-key">{{ t("setup.login") }}</button>
+</section>

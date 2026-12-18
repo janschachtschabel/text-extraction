@@ -40,6 +40,11 @@ config:
   API_KEYS_MANAGED_ENABLED: "true"
   API_KEYS_REFRESH_SECONDS: "5"
   API_KEYS_MANAGED_MAX: "1000"
+  # The first-admin setup at /ui is off: a Helm install brings its admin key in API_KEYS. With
+  # "true" it opens for SETUP_WINDOW_MINUTES after each start until an admin key was created
+  # there; SETUP_CODE (a secret) is not set by the chart.
+  SETUP_ENABLED: "false"
+  SETUP_WINDOW_MINUTES: "60"
   RATE_LIMIT_ENABLED: "true"
   RATE_LIMIT_PER_MINUTE: "60"
   # Conversions at once per pod; the memory limit below is sized for it.

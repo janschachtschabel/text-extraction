@@ -170,6 +170,8 @@ helm install text-extraction ./deploy/helm/text-extraction \
 | `config.API_KEYS_MANAGED_ENABLED` | `"true"` | Admins create and revoke API keys at runtime; they are stored hashed in Valkey. |
 | `config.API_KEYS_REFRESH_SECONDS` | `"5"` | How often a pod re-reads the managed keys (1 to 60). |
 | `config.API_KEYS_MANAGED_MAX` | `"1000"` | Most managed keys (1 to 100000). |
+| `config.SETUP_ENABLED` | `"false"` | The one-time first-admin setup at `/ui` (see docs/configuration.md); off, since a Helm install brings its keys in `API_KEYS`. The chart does not set `SETUP_CODE`. |
+| `config.SETUP_WINDOW_MINUTES` | `"60"` | Minutes the setup stays open after each start (0: no limit, at most 10080). |
 | `config.RATE_LIMIT_ENABLED` | `"true"` | Inbound rate limit per API key. |
 | `config.RATE_LIMIT_PER_MINUTE` | `"60"` | Default limit per key. |
 | `config.CONVERT_CONCURRENCY` | `"2"` | Conversions at once per pod. The memory limit is sized for it. |

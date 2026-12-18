@@ -146,6 +146,10 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     keys_task: asyncio.Task[None] | None = None
     if keys is not None:
         await keys.refresh()  # keys are valid from the first request; errors are swallowed
+        try:
+            await keys.mark_started()  # (re)opens the first-admin setup's window
+        except Exception as error:  # Valkey down: the setup stays shut until the next start
+            _log.warning("setup_start_not_marked", error=type(error).__name__)
         keys_task = asyncio.create_task(keys.run(keys_stop))
     try:
         # The MCP session manager stops first, so no tool call starts while the rest shuts down.

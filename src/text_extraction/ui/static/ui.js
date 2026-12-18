@@ -6,7 +6,8 @@
  *
  * Keys: the API key and the optional LLM and ASR keys live in this tab's sessionStorage
  * (te.apiKey, te.llmKey, te.asrKey). They are sent only as request headers to /ui/run/, never
- * as a cookie, a form field or part of a URL.
+ * as a cookie, a form field or part of a URL. The first-admin setup's "Log in now"
+ * (data-action=setup-login) stores the key it shows and logs in the same way.
  *
  * Language: the page's language is <html lang>; it goes as X-UI-Language with each request to
  * /ui/run/. The language switch's choice is kept in localStorage (te.lang), never in a cookie;
@@ -259,6 +260,11 @@
     if (action === "logout") {
       clearKeys();
       window.location.reload();
+    } else if (action === "setup-login") {
+      // The first-admin setup's "Log in now": the new key is stored as the login box stores one.
+      clearKeys();
+      writeKey(KEYS.api, valueOf(button.getAttribute("data-key-from")));
+      login();
     } else if (action === "save-keys") {
       writeKey(KEYS.llm, valueOf("keys-llm"));
       writeKey(KEYS.asr, valueOf("keys-asr"));
@@ -1140,7 +1146,8 @@
   // Focus across a swap (ruling R-P12-9). htmx gives the focus back to the element with the
   // focused element's id; when the new content has none, the focus would fall to the page and a
   // keyboard user's next key would start from nowhere. So: after a login the selected tab (the
-  // tab list is where the application starts) or, after a refused key, the key field; after a
+  // tab list is where the application starts) or, after a refused key, the key field (after the
+  // first-admin setup: its new key, or the name field of its box again); after a
   // swap that removed the focused element, the element its data-refocus names (the Access tab's
   // list after a revoke) or the progress view it was in.
   var focusedBeforeSwap = null;
@@ -1154,7 +1161,8 @@
     focusedBeforeSwap = null;
     if (root.id === "app") {
       var start = root.querySelector("[role=tab][aria-selected=true]") ||
-        root.querySelector("#login-api-key");
+        root.querySelector("#login-api-key") || root.querySelector("#setup-key") ||
+        root.querySelector("#setup-name");
       if (start) {
         start.focus();
       }

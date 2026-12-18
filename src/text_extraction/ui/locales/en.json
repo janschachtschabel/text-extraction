@@ -657,5 +657,21 @@
   "apikeys.revoked": "Key “{name}” revoked.",
   "apikeys.stops_within": "It stops working on every instance of the service within {seconds} seconds.",
   "apikeys.name_invalid": "This is not a key name: letters, digits, \".\", \"_\" and \"-\", at most 64, starting with a letter or digit.",
-  "error.conflict": "This conflicts with what the service holds: the name is taken, or no more keys fit."
+  "error.conflict": "This conflicts with what the service holds: the name is taken, or no more keys fit.",
+  "setup.title": "Create the first admin key",
+  "setup.intro": "Create the first admin key for this service. This page closes for good once the key exists.",
+  "setup.window": "It stays open for {minutes} minutes after each start of the service.",
+  "hint.setup_name": "Who the key is for, such as jan or team-docs: letters, digits, \".\", \"_\" and \"-\", at most 64, starting with a letter or digit. Not admin.",
+  "setup.code": "Setup code",
+  "hint.setup_code": "The value of {setting} in the service's settings.",
+  "setup.submit": "Create admin key",
+  "setup.created": "Admin key “{name}” created.",
+  "setup.keep": "Keep it in a password manager: whoever holds it can manage this service and its keys.",
+  "setup.login": "Log in now",
+  "setup.expired": "Setup time is over. Deploy or restart the service again to reopen it for {minutes} minutes, or log in with the admin key from the init log.",
+  "setup.closed": "Setup is closed: an admin key was created here already, or the setup time is over. Reload the page to log in.",
+  "setup.code_wrong": "This setup code is not right.",
+  "setup.too_many": "Too many wrong setup codes: try again after the next full hour.",
+  "setup.name_taken": "This name is taken: choose another, such as your first name.",
+  "setup.unavailable": "The service cannot reach its store right now: try again in a moment."
 }

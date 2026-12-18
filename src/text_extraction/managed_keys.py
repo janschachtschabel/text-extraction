@@ -5,17 +5,24 @@ created_at, created_by}``. Hash ``apikeys:used``: field = key name, value = ISO 
 use. Only the SHA-256 of a key is stored; the raw key is returned once by ``create`` and never
 logged. Each pod keeps a snapshot (``current``) that ``run`` refreshes every
 ``API_KEYS_REFRESH_SECONDS``; keys of ``API_KEYS`` / ``API_KEYS_FILE`` win on a name clash.
+
+The one-time first-admin setup (``SETUP_ENABLED``): ``apikeys:setup-started`` holds the time of
+the last start of an API process (``mark_started``), ``apikeys:setup-done`` the time the setup
+created its admin key (claimed with SET NX, so it happens once), ``apikeys:setup-fail:<hour>``
+the attempts with a wrong ``SETUP_CODE`` in that UTC hour. Neither the code nor the key is
+logged.
 """
 
 import asyncio
 import contextlib
 import hashlib
+import hmac
 import json
 import re
 import secrets
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 import structlog
@@ -32,8 +39,17 @@ USED_HASH = "apikeys:used"
 # URL path segment (never "." or "..").
 KEY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _TOUCH_INTERVAL_SECONDS = 60
+SETUP_STARTED = "apikeys:setup-started"
+SETUP_DONE = "apikeys:setup-done"
+SETUP_FAIL_PREFIX = "apikeys:setup-fail:"
+# Attempts with a wrong setup code per UTC hour, over every pod; one more answers 429.
+SETUP_MAX_FAILURES = 10
+_SETUP_FAIL_TTL_SECONDS = 7200
 
 Role = Literal["user", "admin"]
+# open: the setup page creates the first admin key; closed: switched off, no API keys or done;
+# expired: not done, but the window after the last start has passed.
+SetupState = Literal["open", "closed", "expired"]
 
 
 def utc_now() -> datetime:
@@ -50,6 +66,18 @@ class KeyExistsError(Exception):
 
 class KeyLimitError(Exception):
     """``API_KEYS_MANAGED_MAX`` keys exist already."""
+
+
+class SetupClosedError(Exception):
+    """The setup is not open (switched off, done, or its window passed): 404 ``not_found``."""
+
+
+class SetupCodeError(Exception):
+    """``SETUP_CODE`` is set and the given code does not match: 403 ``forbidden``."""
+
+
+class SetupLimitError(Exception):
+    """More than ``SETUP_MAX_FAILURES`` wrong codes this hour: 429 ``rate_limited``."""
 
 
 @dataclass(frozen=True)
@@ -102,6 +130,10 @@ class ManagedKeyStore:
         self._touched: dict[str, datetime] = {}
         self._lock = asyncio.Lock()
         self._shadowed: frozenset[str] = frozenset()
+        self._setup_enabled = settings.setup_enabled and settings.auth_mode == "api_key"
+        self._setup_window = timedelta(minutes=settings.setup_window_minutes)
+        code = settings.setup_code
+        self._setup_code = code.get_secret_value().encode() if code is not None else None
 
     def current(self) -> tuple[ApiKey, ...]:
         return self._snapshot
@@ -196,6 +228,73 @@ class ManagedKeyStore:
             await self._client.hset(USED_HASH, name, now.isoformat())
         except Exception as error:
             _log.debug("managed_key_touch_failed", error=type(error).__name__)
+
+    @property
+    def setup_code_required(self) -> bool:
+        return self._setup_code is not None
+
+    @property
+    def setup_window_minutes(self) -> int:
+        return int(self._setup_window.total_seconds() // 60)
+
+    async def mark_started(self) -> None:
+        """Stamp this start of the API, which (re)opens the setup's window, unless the setup is
+        switched off or done."""
+        if not self._setup_enabled or await self._client.exists(SETUP_DONE):
+            return
+        await self._client.set(SETUP_STARTED, self._clock().isoformat())
+
+    async def setup_state(self) -> SetupState:
+        if not self._setup_enabled or await self._client.exists(SETUP_DONE):
+            return "closed"
+        if not self._setup_window:
+            return "open"
+        stamp = await self._client.get(SETUP_STARTED)
+        try:
+            started = datetime.fromisoformat(_text(stamp)) if stamp is not None else None
+        except ValueError:
+            started = None
+        # Without a stamp (Valkey failed at start) the window is unknown: not open.
+        if started is None or self._clock() >= started + self._setup_window:
+            return "expired"
+        return "open"
+
+    async def complete_setup(self, name: str, code: str | None) -> tuple[ManagedKey, str]:
+        """Create the first admin key (``created_by: "setup"``) and close the setup for good;
+        returns the key and its raw value. Raises `SetupClosedError` unless the setup is open,
+        `SetupLimitError` after too many wrong codes this hour, `SetupCodeError` for a wrong
+        code (only while ``SETUP_CODE`` is set), and `KeyNameError`, `KeyExistsError` or
+        `KeyLimitError` as `create` does; after these three the setup stays open."""
+        if await self.setup_state() != "open":
+            raise SetupClosedError
+        if self._setup_code is not None:
+            await self._check_code(code, self._setup_code)
+        if not KEY_NAME.fullmatch(name) or name in self._reserved:
+            raise KeyNameError("invalid or reserved key name")
+        if not await self._client.set(SETUP_DONE, self._clock().isoformat(), nx=True):
+            raise SetupClosedError  # another request created the admin a moment ago
+        try:
+            key, raw = await self.create(name, "admin", None, "setup")
+        except BaseException:
+            await self._client.delete(SETUP_DONE)
+            raise
+        _log.info("setup_completed", name=name)
+        return key, raw
+
+    async def _check_code(self, code: str | None, expected: bytes) -> None:
+        """Count the attempt first (so parallel guesses cannot pass the limit), then compare in
+        constant time; a right code takes its count back."""
+        counter = SETUP_FAIL_PREFIX + self._clock().strftime("%Y%m%d%H")
+        attempts = await self._client.incr(counter)
+        await self._client.expire(counter, _SETUP_FAIL_TTL_SECONDS)
+        if attempts > SETUP_MAX_FAILURES:
+            _log.warning("setup_attempts_limited", limit=SETUP_MAX_FAILURES)
+            raise SetupLimitError
+        given = (code or "").strip().encode()
+        if not hmac.compare_digest(given, expected):
+            _log.warning("setup_code_wrong", attempt=attempts, limit=SETUP_MAX_FAILURES)
+            raise SetupCodeError
+        await self._client.decr(counter)
 
 
 def _text(value: str | bytes) -> str:

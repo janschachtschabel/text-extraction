@@ -1,5 +1,6 @@
 <section class="login card" aria-labelledby="login-title">
   {% include "language_switch.html" %}
+  {% if setup_expired %}<p class="notice setup-expired" id="setup-expired" role="note">{{ t("setup.expired", minutes=setup_minutes) }}</p>{% endif %}
   <form id="login-form" autocomplete="off">
     <h2 id="login-title">{{ t("login.title") }}</h2>
     <p>{{ t("login.intro") }}</p>

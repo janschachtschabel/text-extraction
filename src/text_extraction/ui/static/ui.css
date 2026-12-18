@@ -341,7 +341,9 @@ button.secondary:disabled {
 form.op > button[type="submit"],
 .tree-actions > button[type="submit"],
 .search-actions > button[type="submit"],
-#login-form button[type="submit"] {
+#login-form button[type="submit"],
+#setup-form button[type="submit"],
+.setup button.setup-login {
   width: 100%;
   min-height: 48px;
   font-weight: 700;
@@ -1904,6 +1906,25 @@ dl.facts.counts {
 
 .key-box > h3 {
   margin-top: 0;
+}
+
+/* The first-admin setup (package 27): its box takes the login box's place; the hint that its
+   time is over stands above the login form. */
+.setup .error {
+  margin: 0.75rem 0 0;
+}
+
+.setup .toolbar {
+  margin: 0.75rem 0;
+}
+
+.login .setup-expired {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-field);
+  background: var(--warn-wash);
+  color: var(--warn);
 }
 
 .key-box .key-once {

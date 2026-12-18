@@ -657,5 +657,21 @@
   "apikeys.revoked": "Schlüssel „{name}“ widerrufen.",
   "apikeys.stops_within": "Er gilt auf jeder Instanz des Dienstes nach spätestens {seconds} Sekunden nicht mehr.",
   "apikeys.name_invalid": "Das ist kein Schlüsselname: Buchstaben, Ziffern, „.“, „_“ und „-“, höchstens 64, am Anfang ein Buchstabe oder eine Ziffer.",
-  "error.conflict": "Das widerspricht dem Stand des Dienstes: Der Name ist vergeben, oder es passen keine weiteren Schlüssel."
+  "error.conflict": "Das widerspricht dem Stand des Dienstes: Der Name ist vergeben, oder es passen keine weiteren Schlüssel.",
+  "setup.title": "Ersten Admin-Schlüssel anlegen",
+  "setup.intro": "Legen Sie den ersten Admin-Schlüssel für diesen Dienst an. Diese Seite schließt sich endgültig, sobald der Schlüssel existiert.",
+  "setup.window": "Sie bleibt nach jedem Start des Dienstes {minutes} Minuten lang offen.",
+  "hint.setup_name": "Für wen der Schlüssel ist, etwa jan oder team-docs: Buchstaben, Ziffern, „.“, „_“ und „-“, höchstens 64, am Anfang ein Buchstabe oder eine Ziffer. Nicht admin.",
+  "setup.code": "Einrichtungscode",
+  "hint.setup_code": "Der Wert von {setting} in den Einstellungen des Dienstes.",
+  "setup.submit": "Admin-Schlüssel anlegen",
+  "setup.created": "Admin-Schlüssel „{name}“ angelegt.",
+  "setup.keep": "Bewahren Sie ihn in einem Passwortmanager auf: Wer ihn hat, kann diesen Dienst und seine Schlüssel verwalten.",
+  "setup.login": "Jetzt anmelden",
+  "setup.expired": "Die Zeit für die Einrichtung ist abgelaufen. Stellen Sie den Dienst erneut bereit oder starten Sie ihn neu, um sie wieder für {minutes} Minuten zu öffnen, oder melden Sie sich mit dem Admin-Schlüssel aus dem Init-Log an.",
+  "setup.closed": "Die Einrichtung ist geschlossen: Hier wurde bereits ein Admin-Schlüssel angelegt, oder die Zeit für die Einrichtung ist abgelaufen. Laden Sie die Seite neu, um sich anzumelden.",
+  "setup.code_wrong": "Dieser Einrichtungscode stimmt nicht.",
+  "setup.too_many": "Zu viele falsche Einrichtungscodes: Versuchen Sie es nach der nächsten vollen Stunde erneut.",
+  "setup.name_taken": "Dieser Name ist vergeben: Wählen Sie einen anderen, etwa Ihren Vornamen.",
+  "setup.unavailable": "Der Dienst erreicht seinen Speicher gerade nicht: Versuchen Sie es gleich noch einmal."
 }

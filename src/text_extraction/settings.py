@@ -125,8 +125,8 @@ def normalize_origin(value: str) -> str | None:
 
 class Settings(BaseSettings):
     """Service settings. Secrets: ``API_KEYS`` and ``API_KEYS_FILE`` content,
-    ``ASR_EXTERNAL_API_KEY``, ``PII_HASH_KEY``, ``LLM_API_KEY``, ``VALKEY_URL`` when it
-    carries a password, and the content of ``VALKEY_URL_FILE``."""
+    ``ASR_EXTERNAL_API_KEY``, ``PII_HASH_KEY``, ``LLM_API_KEY``, ``SETUP_CODE``, ``VALKEY_URL``
+    when it carries a password, and the content of ``VALKEY_URL_FILE``."""
 
     model_config = SettingsConfigDict(
         case_sensitive=False, extra="ignore", hide_input_in_errors=True
@@ -144,6 +144,11 @@ class Settings(BaseSettings):
     api_keys_managed_enabled: bool = True  # admins create and revoke keys at runtime (Valkey)
     api_keys_refresh_seconds: float = Field(default=5, ge=1, le=60)  # pod re-reads managed keys
     api_keys_managed_max: int = Field(default=1000, ge=1, le=100000)  # most managed keys
+    # One-time first-admin setup at /ui (package 27): open after each start of the API for
+    # SETUP_WINDOW_MINUTES (0: no time limit) until an admin key was created there.
+    setup_enabled: bool = True
+    setup_window_minutes: int = Field(default=60, ge=0, le=10080)
+    setup_code: SecretStr | None = None  # secret; when set, the setup asks for it (12+ chars)
     # Under AUTH_MODE=none: the Host names the public app answers (M3/S4); "*" switches it off.
     allowed_hosts: Annotated[list[str], NoDecode] = ["localhost", "127.0.0.1", "[::1]", "api"]
     valkey_url: str = "redis://localhost:6379/0"  # secret when it carries a password
@@ -584,6 +589,21 @@ class Settings(BaseSettings):
     def _hash_key_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
         if value is not None and len(value.get_secret_value().encode()) < 32:
             raise ValueError("the hash key must be at least 32 bytes")
+        return value
+
+    @field_validator("setup_code", mode="before")
+    @classmethod
+    def _trimmed_setup_code(cls, value: object) -> object:
+        """Trimmed; empty means unset (``.env.example`` has an active ``SETUP_CODE=`` line)."""
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
+
+    @field_validator("setup_code")
+    @classmethod
+    def _setup_code_is_long_enough(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and len(value.get_secret_value()) < 12:
+            raise ValueError("the setup code must be at least 12 characters")
         return value
 
     @model_validator(mode="after")

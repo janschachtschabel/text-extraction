@@ -1,7 +1,8 @@
 """The UI's routes (rulings P10-S12 to P10-S20): the page ``GET /ui``, the login
 ``POST /ui/run/login``, the single operations ``POST /ui/run/<op>`` (each forwards one REST
 call and shows its answer), the previews ``POST /ui/run/images``, the job views
-(``job_views.py``) and the guard of every ``/ui/run`` route. None is in the OpenAPI spec."""
+(``job_views.py``), the Access tab (``keys_views.py``), the first-admin setup
+(``setup_views.py``) and the guard of every ``/ui/run`` route. None is in the OpenAPI spec."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -68,6 +69,7 @@ from text_extraction.ui.security import (
     require_htmx,
     ui_principal,
 )
+from text_extraction.ui.setup_views import add_setup_routes, page_setup_context
 from text_extraction.ui.templating import request_language, templates
 from text_extraction.ui.timeline import RequestedMode
 from text_extraction.vision.fetch import ImageFetcher
@@ -342,10 +344,12 @@ def create_ui_router(settings: Settings) -> APIRouter:
 
     @router.get(PREFIX, dependencies=[Depends(_language_dependency(page_language, settings))])
     async def page(request: Request) -> Response:
-        """Under ``AUTH_MODE=api_key`` the login box only; under ``none`` the application, under
-        the banner."""
+        """Under ``AUTH_MODE=api_key`` the login box only (the first-admin setup's box in its
+        place while the setup is open); under ``none`` the application, under the banner."""
         context: dict[str, Any] = {"login": settings.auth_mode == "api_key"}
-        if not context["login"]:
+        if context["login"]:
+            context.update(await page_setup_context(request, settings))
+        else:
             anonymous = principal_for(settings, None)
             context.update(_app_context(settings, anonymous.name, anonymous.role))
         return templates.TemplateResponse(request, "index.html", context)
@@ -391,6 +395,7 @@ def create_ui_router(settings: Settings) -> APIRouter:
 
     add_job_routes(run, settings)
     add_key_routes(run, settings)
+    add_setup_routes(run, settings)
 
     router.include_router(run)
     return router

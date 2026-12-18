@@ -1,0 +1,27 @@
+{#- The first-admin setup (package 27), in place of the login box while the setup is open: a
+name (empty: the admin names the key), the setup code only while SETUP_CODE is set, and the role
+admin always. An error of POST /ui/run/setup renders this box again with the error (data-status
+and data-code: the HTTP status and the error code it stands for) and the name typed; the code
+is never sent back. -#}
+<section class="login card setup" id="setup" aria-labelledby="setup-title">
+  {% include "language_switch.html" %}
+  <form id="setup-form" autocomplete="off" hx-post="/ui/run/setup" hx-target="#app" hx-swap="innerHTML">
+    <h2 id="setup-title">{{ t("setup.title") }}</h2>
+    <p>{{ t("setup.intro") }}</p>
+    {% if setup_minutes %}<p class="hint">{{ t("setup.window", minutes=setup_minutes) }}</p>{% endif %}
+    {% if error %}
+    <div class="error" role="alert" id="setup-error" data-status="{{ error_status }}" data-code="{{ error_code }}"{% if error_for %} data-error-for="{{ error_for }}"{% endif %}>
+      <p>{{ t(error) }}</p>
+    </div>
+    {% endif %}
+    <label for="setup-name">{{ t("apikeys.name") }}</label>
+    <input id="setup-name" name="name" type="text" required maxlength="64" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{0,63}" value="{{ name or '' }}" autocomplete="off" spellcheck="false" aria-describedby="setup-name-hint">
+    <p class="hint" id="setup-name-hint">{{ t("hint.setup_name") }}</p>
+    {% if setup_code_required %}
+    <label for="setup-code">{{ t("setup.code") }}</label>
+    <input id="setup-code" name="code" type="password" required autocomplete="off" spellcheck="false" aria-describedby="setup-code-hint">
+    <p class="hint" id="setup-code-hint">{{ t("hint.setup_code", setting=code("SETUP_CODE")) }}</p>
+    {% endif %}
+    <button type="submit">{{ t("setup.submit") }}</button>
+  </form>
+</section>
