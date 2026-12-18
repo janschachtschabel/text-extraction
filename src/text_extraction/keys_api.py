@@ -65,6 +65,11 @@ class KeyInfo(BaseModel):
     created_at: str | None = None
     created_by: str | None = None
     last_used_at: str | None = None
+    shadowed: bool = Field(
+        default=False,
+        description="A managed key whose name is also set in `API_KEYS`: the configured key "
+        "wins, so this one does not work. Revoke it here.",
+    )
 
 
 class KeyCreated(KeyInfo):
@@ -95,7 +100,7 @@ def _store(request: Request) -> ManagedKeyStore:
     return store
 
 
-def _info(key: ManagedKey) -> KeyInfo:
+def _info(key: ManagedKey, shadowed: bool = False) -> KeyInfo:
     return KeyInfo(
         name=key.name,
         role=key.role,
@@ -104,6 +109,7 @@ def _info(key: ManagedKey) -> KeyInfo:
         created_at=key.created_at,
         created_by=key.created_by,
         last_used_at=key.last_used_at,
+        shadowed=shadowed,
     )
 
 
@@ -117,7 +123,8 @@ def _log_failure(error: Exception) -> None:
 @router.get(PATH, summary="List API keys", name="list_keys")
 async def list_keys(request: Request) -> Envelope[KeysList]:
     """List the keys of `API_KEYS` (`source: config`; name, role and rate limit only) first,
-    then the keys created through this API by name. Hashes and raw keys are never listed.
+    then the keys created through this API by name (`shadowed: true` when the name is also set
+    in `API_KEYS`, so the key does not work). Hashes and raw keys are never listed.
 
     Admin only. 503 while the key store (Valkey) is unavailable."""
     configured = request.app.state.settings.api_keys
@@ -136,7 +143,7 @@ async def list_keys(request: Request) -> Envelope[KeysList]:
         )
         for key in configured
     ]
-    keys += [_info(key) for key in managed if key.name not in names]
+    keys += [_info(key, key.name in names) for key in managed]
     return Envelope(status="success", data=KeysList(keys=keys))
 
 
@@ -188,13 +195,13 @@ async def revoke_key(name: str, request: Request) -> Envelope[KeyRevoked]:
 
     Admin only. 404 for an unknown name, 409 (`conflict`) for a key set in `API_KEYS` (remove
     it there), 503 while the key store is unavailable."""
-    if any(key.name == name for key in request.app.state.settings.api_keys):
-        raise _error(ErrorCode.CONFLICT, f"Key {name!r} is set in API_KEYS; remove it there.", 409)
     try:
         removed = await _store(request).revoke(name)
     except (RedisError, OSError) as error:
         _log_failure(error)
         raise _unavailable() from None
-    if not removed:
-        raise _error(ErrorCode.NOT_FOUND, f"No managed key named {name!r}.", 404)
-    return Envelope(status="success", data=KeyRevoked(name=name, revoked=True))
+    if removed:
+        return Envelope(status="success", data=KeyRevoked(name=name, revoked=True))
+    if any(key.name == name for key in request.app.state.settings.api_keys):
+        raise _error(ErrorCode.CONFLICT, f"Key {name!r} is set in API_KEYS; remove it there.", 409)
+    raise _error(ErrorCode.NOT_FOUND, f"No managed key named {name!r}.", 404)

@@ -1,6 +1,8 @@
 """``/v1/admin/keys`` (package 27): list, create and revoke API keys through the REST API."""
 
+import asyncio
 import hashlib
+import json
 from collections.abc import Iterator
 from typing import Any
 
@@ -12,6 +14,7 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from structlog.testing import capture_logs
 
 from text_extraction.app import create_public_app
+from text_extraction.managed_keys import KEYS_HASH
 from text_extraction.settings import Settings
 
 ADMIN_KEY = "admin-key-0123456789-raw-secret"
@@ -40,15 +43,25 @@ def make_settings(**overrides: Any) -> Settings:
     return Settings(**values)
 
 
+def stored_value(redis: FakeAsyncRedis, name: str) -> Any:
+    async def read() -> Any:
+        return await redis.hget(KEYS_HASH, name)
+
+    return asyncio.run(read())
+
+
 def admin() -> dict[str, str]:
     return {"Authorization": f"Bearer {ADMIN_KEY}"}
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
-    app = create_public_app(
-        make_settings(), FakeAsyncRedis(decode_responses=True), CollectorRegistry()
-    )
+def redis() -> FakeAsyncRedis:
+    return FakeAsyncRedis(decode_responses=True)
+
+
+@pytest.fixture
+def client(redis: FakeAsyncRedis) -> Iterator[TestClient]:
+    app = create_public_app(make_settings(), redis, CollectorRegistry())
     with TestClient(app) as test_client:
         yield test_client
 
@@ -64,7 +77,7 @@ def assert_failed(response: Any, status: int, code: str) -> None:
     assert body["error"]["code"] == code
 
 
-def test_create_returns_the_raw_key_once(client: TestClient) -> None:
+def test_create_returns_the_raw_key_once(client: TestClient, redis: FakeAsyncRedis) -> None:
     response = create(client, name="bob", role="admin", rate_limit_per_minute=5)
 
     assert response.status_code == 201
@@ -77,7 +90,10 @@ def test_create_returns_the_raw_key_once(client: TestClient) -> None:
     assert data["created_by"] == "root"
     assert data["last_used_at"] is None
     assert data["created_at"]
-    assert hashlib.sha256(data["key"].encode()).hexdigest()
+    assert len(data["key"]) == 64
+    assert all(c in "0123456789abcdef" for c in data["key"])
+    stored = json.loads(stored_value(redis, "bob"))
+    assert stored["sha256"] == sha(data["key"])
     listed = client.get(PATH, headers=admin()).json()["data"]["keys"]
     assert all("key" not in item and "sha256" not in item for item in listed)
 
@@ -116,6 +132,7 @@ def test_list_has_config_keys_first_then_managed_by_name(client: TestClient) -> 
         "created_at": None,
         "created_by": None,
         "last_used_at": None,
+        "shadowed": False,
     }
     assert keys[2]["created_by"] == "root"
 
@@ -250,3 +267,34 @@ def test_no_routes_when_managed_keys_are_off() -> None:
     with TestClient(app) as client:
         assert client.get(PATH, headers=admin()).status_code == 404
         assert PATH not in client.get("/openapi.json").json()["paths"]
+
+
+def test_shadowed_managed_key_is_listed_and_revocable(
+    client: TestClient, redis: FakeAsyncRedis
+) -> None:
+    create(client, name="bob")
+    other = create_public_app(
+        make_settings(
+            api_keys=[
+                *make_settings().api_keys,
+                {"name": "bob", "role": "user", "sha256": sha("bob-config-key-0123456789")},
+            ]
+        ),
+        redis,
+        CollectorRegistry(),
+    )
+    with TestClient(other) as second:
+        keys = second.get(PATH, headers=admin()).json()["data"]["keys"]
+        assert [(k["name"], k["source"], k["shadowed"]) for k in keys] == [
+            ("root", "config", False),
+            ("anna", "config", False),
+            ("bob", "config", False),
+            ("bob", "managed", True),
+        ]
+
+        response = second.delete(f"{PATH}/bob", headers=admin())
+
+        assert response.status_code == 200
+        assert stored_value(redis, "bob") is None
+        assert_failed(second.delete(f"{PATH}/bob", headers=admin()), 409, "conflict")
+        assert_failed(second.delete(f"{PATH}/anna", headers=admin()), 409, "conflict")
