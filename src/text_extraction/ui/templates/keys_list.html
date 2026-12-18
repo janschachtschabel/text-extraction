@@ -26,7 +26,7 @@ come from the position: a name can be listed twice (configured and shadowed). -#
     </dl>
     {% if key["shadowed"] %}<p class="hint key-shadowed">{{ t("apikeys.shadowed") }}</p>{% endif %}
     {% if key["source"] == "managed" %}
-    <form class="key-revoke" hx-post="/ui/run/keys/revoke" hx-target="#result" hx-swap="innerHTML" hx-confirm="{{ t('apikeys.revoke_confirm', name=key['name']) }}">
+    <form class="key-revoke" hx-post="/ui/run/keys/revoke" hx-target="#result" hx-swap="innerHTML" hx-confirm="{{ t('apikeys.revoke_confirm_own') if key['name'] == own_name else t('apikeys.revoke_confirm', name=key['name']) }}">
       <input type="hidden" name="name" value="{{ key['name'] }}">
       <button type="submit" class="secondary danger" data-refocus="apikeys-list" aria-label="{{ t('apikeys.revoke_named', name=key['name']) }}">{{ t("apikeys.revoke") }}</button>
     </form>

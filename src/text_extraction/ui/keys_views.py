@@ -16,7 +16,7 @@ from fastapi import APIRouter
 from starlette.requests import Request
 from starlette.responses import HTMLResponse, Response
 
-from text_extraction.auth import authenticate
+from text_extraction.auth import authenticate, principal_for
 from text_extraction.errors import ServiceError
 from text_extraction.keys_api import listed_keys
 from text_extraction.managed_keys import KEY_NAME
@@ -42,6 +42,8 @@ FIELD_IDS: Final[Mapping[str, str]] = {
     "rate_limit_per_minute": "apikeys-limit",
 }
 NAME_INVALID: Final = Message("apikeys.name_invalid")
+OWN_REVOKED: Final = Message("apikeys.own_revoked")
+LOGIN_FAILED_EVENT: Final = "ui-login-failed"
 # The answers of create shown as a form error tied to a field; any other as a result.
 _FORM_ERRORS: Final = frozenset({409, 422})
 
@@ -90,8 +92,23 @@ async def _list_context(request: Request) -> dict[str, Any]:
     return {"keys": _entries([key.model_dump() for key in keys])}
 
 
+def _own_name(request: Request) -> str | None:
+    """The name of the caller's key (None when it is not valid), for the list to mark the
+    caller's own key in its revoke confirmation."""
+    store = getattr(request.app.state, "managed_keys", None)
+    try:
+        return principal_for(
+            request.app.state.settings,
+            request.headers.get("authorization"),
+            store.current() if store is not None else (),
+        ).name
+    except ServiceError:
+        return None
+
+
 def _answer_context(request: Request, settings: Settings) -> dict[str, Any]:
     return {
+        "own_name": _own_name(request),
         "rate_limit_default": settings.rate_limit_per_minute,
         "refresh_seconds": f"{settings.api_keys_refresh_seconds:g}",
         "base": str(request.base_url),
@@ -216,6 +233,7 @@ def add_key_routes(run: APIRouter, settings: Settings) -> None:
         name = text_fields(form).get("name", "")
         if not KEY_NAME.fullmatch(name):
             return templates.TemplateResponse(request, "form_error.html", {"message": NAME_INVALID})
+        own = _own_name(request)  # before the revoke: the snapshot may drop the key at once
         try:
             answer = await forward(
                 request, "DELETE", OPERATIONS["keys-revoke"].path.format(name=name)
@@ -224,6 +242,20 @@ def add_key_routes(run: APIRouter, settings: Settings) -> None:
             return templates.TemplateResponse(request, "form_error.html", {"message": NAME_INVALID})
         if answer.status != 200:
             return _result(request, answer)
+        # The caller revoked the managed key its own session uses (a key of API_KEYS with the
+        # same name wins over a managed one, so that name is not the caller's managed key):
+        # the browser drops its key and shows the login box, as after a refused login.
+        if name == own and name not in {key.name for key in settings.api_keys}:
+            return templates.TemplateResponse(
+                request,
+                "login.html",
+                {"error": OWN_REVOKED},
+                headers={
+                    "HX-Trigger": LOGIN_FAILED_EVENT,
+                    "HX-Retarget": "#app",
+                    "HX-Reswap": "innerHTML",
+                },
+            )
         context = {
             "name": name,
             **_answer_context(request, settings),

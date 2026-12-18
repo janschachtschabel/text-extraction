@@ -383,7 +383,8 @@ still did not fit the schema after one repair call, or a 400, 401, 403, 404 or 4
 The message names the HTTP status at most, never the endpoint's text.
 
 Codes of the API's own 4xx answers (never an extraction outcome): `invalid_request`,
-`unauthorized`, `forbidden`, `not_found`. `tests/test_errors.py` keeps both lists in step
+`unauthorized`, `forbidden`, `not_found`, `conflict` (a 409: a key name already taken or the key
+store full). `tests/test_errors.py` keeps both lists in step
 with `ErrorCode`.
 
 HTTP status of the API: 200 with `status: failed` when the target failed; 4xx for bad

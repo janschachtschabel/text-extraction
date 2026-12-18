@@ -46,6 +46,7 @@ CODE_BUCKETS: dict[str, Bucket] = {
     "unauthorized": "invalid_request",
     "forbidden": "invalid_request",
     "not_found": "invalid_request",
+    "conflict": "invalid_request",
     # Compliance (counts as blocked only under `enforce`: the codes appear only there).
     "blocked_by_robots": "blocked",
     "tdm_reserved": "blocked",

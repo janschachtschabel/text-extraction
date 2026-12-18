@@ -209,6 +209,9 @@ def test_create_shows_the_key_once_and_the_list_without_it() -> None:
     assert texts(box, ".//*[contains(@class, 'key-once')]") == ["Shown only once."]
     (handover,) = texts(box, ".//*[@id='apikeys-handover']")
     assert handover == f"Open http://testserver/ui and log in with this key: {key}"
+    # ui.js replaces the server's fallback URL by the browser's own origin.
+    (paragraph,) = box.xpath(".//*[@id='apikeys-handover']")
+    assert paragraph.get("data-url") == "http://testserver/ui"
     copies = box.xpath(".//button[@data-action='copy']")
     assert [b.get("data-copy-from") for b in copies] == ["apikeys-created-key", "apikeys-handover"]
     assert all(b.get("hidden") is not None for b in copies)  # ui.js shows them with a clipboard
@@ -235,7 +238,7 @@ def test_create_in_german() -> None:
     (box,) = root.xpath("//article[contains(@class, 'key-created')]")
     assert texts(box, ".//*[contains(@class, 'key-once')]") == ["Wird nur einmal angezeigt."]
     assert texts(box, ".//*[@id='apikeys-handover']") == [
-        f"Öffne http://testserver/ui und melde dich mit diesem Schlüssel an: {key}"
+        f"Öffnen Sie http://testserver/ui und melden Sie sich mit diesem Schlüssel an: {key}"
     ]
 
 
@@ -332,6 +335,42 @@ def test_a_user_key_is_refused() -> None:
 # --- revoke ----------------------------------------------------------------------------------
 
 
+def test_revoking_the_key_of_the_own_session_shows_the_login_box() -> None:
+    with running() as client:
+        key = raw_key(fragment(create(client, name="boss", role="admin").text))
+        own = {"Authorization": f"Bearer {key}"}
+        confirm = (
+            fragment(listing(client, own).text)
+            .xpath("//li[@data-name='boss']//form")[0]
+            .get("hx-confirm")
+        )
+        response = client.post(
+            "/ui/run/keys/revoke", data={"name": "boss"}, headers=headers(own, "en")
+        )
+        after = client.post("/ui/run/keys/list", headers=headers(own, "en"))
+        run_call = client.post("/ui/run/keys/list", headers=headers(own, "en"))
+
+    assert confirm == "This is the key you are logged in with. You will be logged out."
+    assert response.status_code == 200
+    assert response.headers["hx-trigger"] == "ui-login-failed"
+    assert response.headers["hx-retarget"] == "#app"
+    assert response.headers["hx-reswap"] == "innerHTML"
+    root = fragment(response.text)
+    assert root.xpath("//form[@id='login-form']")
+    assert texts(root, "//*[@role='alert']/p") == [translate("en", "apikeys.own_revoked")]
+    assert "revoked" in " ".join(texts(root, "//*[@role='alert']")).lower()
+    assert "api key is required" in after.text.lower() or "unauthorized" in after.text.lower()
+    assert run_call.text == after.text
+
+
+def test_revoking_another_key_does_not_log_out() -> None:
+    with running() as client:
+        create(client, name="bob")
+        response = revoke(client, "bob")
+    assert "hx-trigger" not in response.headers
+    assert "hx-retarget" not in response.headers
+
+
 def test_revoke_removes_the_row_and_the_key() -> None:
     with running() as client:
         key = raw_key(fragment(create(client, name="bob").text))
@@ -407,8 +446,8 @@ def test_the_list_without_htmx_is_refused() -> None:
         ("apikeys.once", "Shown only once.", "Wird nur einmal angezeigt."),
         (
             "apikeys.handover",
-            "Open {base}ui and log in with this key: {key}",
-            "Öffne {base}ui und melde dich mit diesem Schlüssel an: {key}",
+            "Open {url} and log in with this key: {key}",
+            "Öffnen Sie {url} und melden Sie sich mit diesem Schlüssel an: {key}",
         ),
         (
             "apikeys.shadowed",

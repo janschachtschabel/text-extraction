@@ -11,7 +11,7 @@ reveals them where the clipboard API exists); the list follows out of band. -#}
     <p class="notice key-once" id="apikeys-created-once" role="note">{{ t("apikeys.once") }}</p>
     <label for="apikeys-created-key">{{ t("apikeys.key") }}</label>
     <input id="apikeys-created-key" class="key-value" type="text" readonly value="{{ key }}" autocomplete="off" spellcheck="false" aria-describedby="apikeys-created-once">
-    <p class="key-handover" id="apikeys-handover">{{ t("apikeys.handover", base=base, key=key) }}</p>
+    <p class="key-handover" id="apikeys-handover" data-url="{{ base }}ui">{{ t("apikeys.handover", url=base ~ "ui", key=key) }}</p>
     <div class="toolbar">
       <button type="button" class="secondary copy" data-action="copy" data-copy-from="apikeys-created-key" hidden>{{ t("apikeys.copy_key") }}</button>
       <button type="button" class="secondary copy" data-action="copy" data-copy-from="apikeys-handover" hidden>{{ t("apikeys.copy_handover") }}</button>

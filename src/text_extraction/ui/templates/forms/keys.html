@@ -21,7 +21,7 @@ rule; the API checks it again. -#}
     <h3 id="apikeys-list-title">{{ t("apikeys.list_title") }}</h3>
     <button type="button" class="secondary" hx-post="/ui/run/keys/list" hx-target="#apikeys-list" hx-swap="innerHTML">{{ t("apikeys.refresh") }}</button>
   </div>
-  <div id="apikeys-list" class="keys-list" tabindex="-1" aria-labelledby="apikeys-list-title" data-refresh hx-post="/ui/run/keys/list" hx-trigger="load" hx-swap="innerHTML">
+  <div id="apikeys-list" class="keys-list" role="region" tabindex="-1" aria-labelledby="apikeys-list-title" data-refresh hx-post="/ui/run/keys/list" hx-trigger="load" hx-swap="innerHTML">
     <p class="hint">{{ t("apikeys.loading") }}</p>
   </div>
 </section>

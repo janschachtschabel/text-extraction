@@ -291,8 +291,21 @@
     });
   }
 
+  // The hand-over text of a new key (Access tab) names the address the admin has open: the
+  // server's fallback URL (data-url, from the request: http:// behind a TLS proxy) is replaced
+  // by the browser's own origin, so the shown and the copied text are the same.
+  function fillOrigin() {
+    var line = document.getElementById("apikeys-handover");
+    var fallback = line ? line.getAttribute("data-url") : null;
+    if (fallback) {
+      line.textContent = line.textContent.split(fallback).join(window.location.origin + "/ui");
+      line.removeAttribute("data-url");
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", showCopy);
   document.addEventListener("htmx:load", showCopy);
+  document.addEventListener("htmx:load", fillOrigin);
 
   // Writes the text shown in the button's result (its first pre.content), or the value or text
   // of the element its data-copy-from names, to the clipboard.

@@ -9,7 +9,7 @@ import re
 from collections.abc import Iterator
 
 import pytest
-from playwright.sync_api import expect
+from playwright.sync_api import Dialog, expect
 
 from tests.ui.test_a11y_browser import _axe
 from tests.ui.test_login_browser import serving
@@ -42,6 +42,14 @@ def test_access_tab_by_keyboard(access_ui: str) -> None:
     found: list[str] = []
     with opened(access_ui) as (page, console):
         page.on("dialog", lambda dialog: dialog.accept())
+        # A TLS proxy in front would make the server see another scheme than the browser has:
+        # the server's own idea of its URL must not reach the hand-over text.
+        page.route(
+            "**/ui/run/keys",
+            lambda route: route.continue_(
+                headers={**route.request.headers, "x-forwarded-proto": "https"}
+            ),
+        )
         log_in(page, ADMIN_KEY)
         page.wait_for_selector("#app-shell")
 
@@ -73,7 +81,11 @@ def test_access_tab_by_keyboard(access_ui: str) -> None:
         page.locator("[data-copy-from=apikeys-handover]").press("Enter")
         expect(status).to_have_text(translate("en", "status.copied"))
         handover = page.evaluate("navigator.clipboard.readText()")
-        assert handover == f"Open {access_ui} and log in with this key: {key}"
+        # The browser's origin, whatever URL the server thinks it has (here the same).
+        origin = page.evaluate("window.location.origin")
+        assert handover == f"Open {origin}/ui and log in with this key: {key}"
+        assert page.locator("#apikeys-handover").inner_text() == handover
+        assert origin.startswith("http://")  # not the https:// the server was told
 
         # The same name again: the form error names the field and moves the focus there.
         page.focus("#apikeys-form button[type=submit]")
@@ -90,4 +102,44 @@ def test_access_tab_by_keyboard(access_ui: str) -> None:
         expect(page.locator("#apikeys-list")).to_be_focused()
         assert key not in page.content()  # the box is gone with the revoke's answer
     assert found == []
+    assert console == []
+
+
+def test_revoking_the_own_key_shows_the_login_box(access_ui: str) -> None:
+    """An admin who revokes the key the session uses is logged out at once: the key is dropped
+    from the browser, the login box shows why, and a reload does not log in again."""
+    dialogs: list[str] = []
+    with opened(access_ui) as (page, console):
+
+        def answer(dialog: Dialog) -> None:
+            dialogs.append(dialog.message)
+            dialog.accept()
+
+        page.on("dialog", answer)
+        log_in(page, ADMIN_KEY)
+        page.wait_for_selector("#app-shell")
+        page.click("#tab-access")
+        page.fill("#apikeys-name", "boss")
+        page.select_option("#apikeys-role", "admin")
+        page.click("#apikeys-form button[type=submit]")
+        field = page.locator("#apikeys-created-key")
+        expect(field).to_have_value(re.compile(r"^[0-9a-f]{64}$"))
+        boss_key = field.input_value()
+
+        # The next session is boss's: the stored key logs in on a reload.
+        page.evaluate("key => sessionStorage.setItem('te.apiKey', key)", boss_key)
+        page.reload()
+        page.wait_for_selector("#app-shell")
+        page.click("#tab-access")
+        page.locator("#apikeys-list li[data-name=boss] button").click()
+        assert dialogs == [translate("en", "apikeys.revoke_confirm_own")]
+
+        expect(page.locator("#login-form")).to_be_visible()
+        expect(page.locator("#login-form [role=alert]")).to_contain_text(
+            translate("en", "apikeys.own_revoked")
+        )
+        assert page.evaluate("sessionStorage.getItem('te.apiKey')") in (None, "")
+        page.reload()
+        expect(page.locator("#login-form")).to_be_visible()
+        expect(page.locator("#app-shell")).to_have_count(0)
     assert console == []
