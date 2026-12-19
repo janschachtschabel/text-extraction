@@ -81,7 +81,7 @@ Every answer is the same result envelope (`status`, `error.code`, `error.retryab
 
 ## Status
 
-Prototype `v0.1.16`: packages 0-26 are merged (foundation, service skeleton, fast extraction, jobs
+Prototype `v0.1.17`: packages 0-27 are merged (foundation, service skeleton, fast extraction, jobs
 and batch, browser worker, documents and OCR, audio and video, PII, structured output and
 chunking, site structure, MCP and UI, hand-over, UI languages with the unblock option and
 bilingual docs, YouTube transcript panel, screenshot formats and page types, playground redesign,
@@ -90,7 +90,7 @@ test, site tree with types, columns and a fast sitemap reading, optional feature
 bot-challenge refusals reported as `bot_protection`, link lists of listing pages, KMap
 attachments, tables and formulas, more text from thin pages, the site tree on top, MCP agent
 usability, free web search through SearXNG with German sources, site APIs as link sources and
-places in metadata).
+places in metadata, user access in the playground with a first-admin setup).
 See [docs/packages.md](docs/packages.md#status) for the implementation packages and their status.
 
 ## Two ways to extract

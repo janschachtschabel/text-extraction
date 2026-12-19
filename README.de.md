@@ -89,7 +89,7 @@ Jede Antwort hat dieselbe Ergebnishülle (`status`, `error.code`, `error.retryab
 
 ## Status
 
-Prototyp `v0.1.16`: Die Pakete 0 bis 26 sind gemergt (Grundlage, Dienstgerüst, schnelle Extraktion,
+Prototyp `v0.1.17`: Die Pakete 0 bis 27 sind gemergt (Grundlage, Dienstgerüst, schnelle Extraktion,
 Jobs und Batch, Browser-Worker, Dokumente und OCR, Audio und Video, PII, strukturierte Ausgabe und
 Chunking, Website-Struktur, MCP und Oberfläche, Übergabe, Sprachen der Oberfläche mit
 Entsperroption und zweisprachige Dokumentation, YouTube-Transkriptansicht, Screenshot-Formate und
@@ -99,8 +99,8 @@ Website-Baum mit Typen, Spalten und schnellem Lesen der Sitemap, Zusatzfunktione
 Bot-Prüfungen als `bot_protection` gemeldet, Linklisten von Übersichtsseiten, KMap-Anhänge,
 Tabellen und Formeln, mehr Text aus dünnen Seiten, Website-Baum oben, MCP für Agenten leichter
 nutzbar, freie Websuche über SearXNG mit deutschen Quellen, Website-Schnittstellen als
-Linkquellen und Orte in den Metadaten). Die Pakete und ihren Stand zeigt
-[docs/packages.md](docs/packages.md#status) (Englisch).
+Linkquellen und Orte in den Metadaten, Zugänge in der Spielwiese mit Ersteinrichtung des Admins).
+Die Pakete und ihren Stand zeigt [docs/packages.md](docs/packages.md#status) (Englisch).
 
 ## Zwei Arten der Extraktion
 
