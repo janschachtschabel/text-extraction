@@ -71,12 +71,13 @@ def test_dependabot_watches_uv_actions_docker_and_compose() -> None:
             assert set(group["update-types"]) == {"minor", "patch"}
 
 
-def test_the_root_compose_file_follows_the_minor_line() -> None:
-    # The root docker-compose.yml runs the published images of the newest release of the
-    # version's minor line (tag `0.1` for 0.1.x); TEXT_EXTRACTION_VERSION pins another.
+def test_the_root_compose_file_follows_main() -> None:
+    # Jan's ruling (2026-12-19): the root docker-compose.yml runs the newest build of main
+    # (tag `latest`, published on every push to main); TEXT_EXTRACTION_VERSION pins a release
+    # such as `0.1` or `0.1.17`. Helm and production keep SemVer tags.
     text = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
     defaults = set(re.findall(r"\$\{TEXT_EXTRACTION_VERSION:-([^}]*)\}", text))
-    assert defaults == {".".join(_project_version().split(".")[:2])}
+    assert defaults == {"latest"}
     services = yaml.safe_load(text)["services"]
     # 12 services, plus searxng (package 25), which runs SearXNG's own pinned image.
     assert len(services) == 13

@@ -188,9 +188,8 @@ API erreicht es. Seine Lizenz ist die AGPL-3.0; der Dienst importiert nie seinen
 Die `docker-compose.yml` im Hauptordner gibt SearXNG ein eigenes Volume, `searxng-config`, sodass
 es die anderen Geheimnisse nie sieht. Der Dienst `init` schreibt die Einstellungen von SearXNG bei
 jedem Start in dieses Volume, mit einem Schlüssel, den er einmal erzeugt und behält. Dieses `init`
-kommt mit Release 0.1.13. Die Compose-Datei folgt dem neuesten 0.1.x-Release, spielen Sie die neue
-Compose-Datei also erst ein, wenn 0.1.13 veröffentlicht ist: Mit einem älteren Image bekommt
-SearXNG keine Einstellungen und startet nicht. Zeigt `docker compose logs init` die Meldung
+kam mit Release 0.1.13: Mit einem älteren Image bekommt SearXNG keine Einstellungen und startet
+nicht. Zeigt `docker compose logs init` die Meldung
 `init_searxng_settings_failed`, löschen Sie das Volume `searxng-config` (es enthält nur diese
 Einstellungen) und spielen Sie neu ein. SearXNG fragt von der
 eigenen Adresse des VPS aus. Die Quellen mit offizieller API sperren keinen Server; Mwmbl zählt

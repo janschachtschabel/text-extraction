@@ -111,10 +111,11 @@ Invoke-RestMethod -Method Post -Headers @{ Authorization = "Bearer $KEY" } `
 The internal port 9090 (`/health`, `/ready`, `/metrics`) is not published. The playground is at
 http://localhost:8080/ui and the MCP endpoint at http://localhost:8080/mcp.
 
-The file follows the newest `0.1.x` release on its own: its default image tag is `0.1`, and every
-`docker compose up` (a panel's redeploy too) pulls it again, so it needs ghcr.io; a container that
-Docker merely restarts keeps its image. `TEXT_EXTRACTION_VERSION` in `.env` or the shell pins one
-release, for example `0.1.10`; set it only when you want that. This file needs `0.1.8` or later:
+The file follows the newest build of `main` on its own: its default image tag is `latest`, built
+on every merge to `main`, and every `docker compose up` (a panel's redeploy too) pulls it again, so
+it needs ghcr.io; a container that Docker merely restarts keeps its image. To stay on releases,
+set `TEXT_EXTRACTION_VERSION` in `.env` or the shell: `0.1` for the newest `0.1.x` release, or one
+release such as `0.1.17`. This file needs `0.1.8` or later:
 older images have no `init` service. The releases and their notes are on the
 [releases page](https://github.com/janschachtschabel/text-extraction/releases).
 After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs

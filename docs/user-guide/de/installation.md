@@ -116,11 +116,11 @@ Invoke-RestMethod -Method Post -Headers @{ Authorization = "Bearer $KEY" } `
 Der interne Port 9090 (`/health`, `/ready`, `/metrics`) wird nicht veröffentlicht. Die Spielwiese
 liegt unter http://localhost:8080/ui und der MCP-Endpunkt unter http://localhost:8080/mcp.
 
-Die Datei folgt von selbst der neuesten Version `0.1.x`: Ihr Standard-Tag ist `0.1`, und jedes
-`docker compose up` (auch das Neu-Bereitstellen in einem Panel) lädt es erneut, braucht also
-ghcr.io; ein Container, den Docker nur neu startet, behält sein Image.
-`TEXT_EXTRACTION_VERSION` in `.env` oder in der Shell hält eine Version fest, etwa `0.1.10`;
-setzen Sie es nur, wenn Sie das wollen. Diese Datei braucht `0.1.8` oder neuer: Ältere Images
+Die Datei folgt von selbst dem neuesten Stand von `main`: Ihr Standard-Tag ist `latest`, gebaut
+bei jedem Merge auf `main`, und jedes `docker compose up` (auch das Neu-Bereitstellen in einem
+Panel) lädt es erneut, braucht also ghcr.io; ein Container, den Docker nur neu startet, behält sein
+Image. Wer bei Releases bleiben will, setzt `TEXT_EXTRACTION_VERSION` in `.env` oder in der Shell:
+`0.1` für das neueste Release `0.1.x` oder ein bestimmtes wie `0.1.17`. Diese Datei braucht `0.1.8` oder neuer: Ältere Images
 haben keinen Dienst `init`. Die Versionen und ihre Notizen stehen auf der
 [Release-Seite](https://github.com/janschachtschabel/text-extraction/releases).
 Nach dem Aktualisieren einer bestehenden Installation zeigt `/ui` womöglich „Ersten Admin-Schlüssel

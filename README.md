@@ -146,11 +146,11 @@ personal data, LLM, speech recognition), Kubernetes and the key settings.
 ## Updating
 
 Redeploy or run `docker compose up -d --wait`:
-the root `docker-compose.yml` pulls the newest `0.1.x` release on every `docker compose up` and
-every redeploy (tag `0.1`, `pull_policy: always`); a container the Docker daemon merely restarts
+the root `docker-compose.yml` pulls the newest build of `main` on every `docker compose up` and
+every redeploy (tag `latest`, `pull_policy: always`); a container the Docker daemon merely restarts
 keeps its image, and nothing updates running containers by itself. Each `up` therefore needs
-ghcr.io. Set `TEXT_EXTRACTION_VERSION` in `.env` only to pin one release, for example `0.1.10`;
-empty an old pinned value to follow the newest again. Your `.env` is kept, and a value in it wins
+ghcr.io. Set `TEXT_EXTRACTION_VERSION` in `.env` only to stay on releases: `0.1` for the newest
+`0.1.x` release, or one release such as `0.1.17`; empty it to follow `main` again. Your `.env` is kept, and a value in it wins
 over a changed default: compare it with `.env.example` after an update.
 [CHANGELOG.md](CHANGELOG.md) lists every change and, under "Upgrade", what to do. On Hostinger a
 redeploy keeps the first compose file: a release that changes it needs
