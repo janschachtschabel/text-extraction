@@ -9,6 +9,11 @@ in the image tags; a release is the Git tag `vX.Y.Z` on `main`.
 
 ## [Unreleased]
 
+### Changed
+
+- SearXNG 2026.12.4-e734a72f5 (was 2026.11.6-ac11e14c5) in both compose files and the Helm chart
+  (Dependabot #80).
+
 ## [0.1.17] - 2026-12-19
 
 ### Added
