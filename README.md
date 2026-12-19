@@ -52,7 +52,8 @@ and a playground in English and German.
 - **Interfaces.** A REST API with OpenAPI at `/docs`, jobs for long work, an MCP server with 12
   tools and a playground at `/ui` in English and German.
 - **Operations.** Docker Compose and a Helm chart; stateless pods with the state in Valkey;
-  API keys with the roles `user` and `admin` and a rate limit per key; a result cache; an SSRF
+  API keys with the roles `user` and `admin` and a rate limit per key, created and revoked by an
+  admin in the playground's "Access" tab (a one-time first-admin setup on a fresh install); a result cache; an SSRF
   guard and byte and time limits on every fetch; JSON logs, Prometheus metrics and health checks
   on an internal port; trace headers passed through.
 
@@ -70,6 +71,7 @@ and a playground in English and German.
 | `POST /v1/search` | A web search through the service's SearXNG: the hits with URL, title and snippet. |
 | `GET /v1/jobs/{id}`, `DELETE /v1/jobs/{id}` | A job's state and results; cancel it. |
 | `GET /v1/jobs/{id}/artifacts/{name}` | A file of a job, such as a screenshot. |
+| `GET /v1/admin/keys`, `POST /v1/admin/keys`, `DELETE /v1/admin/keys/{name}` | Admins only: list, create and revoke API keys at runtime. |
 | `GET /v1/info` | The service's version, the key's role, the features the key can use and the limits. |
 
 Every answer is the same result envelope (`status`, `error.code`, `error.retryable`,
@@ -131,7 +133,9 @@ log in with the key. The same steps for Windows PowerShell are under
 Manager deploys the same file from this repository's URL: see
 [Hostinger VPS](docs/user-guide/en/installation.md#hostinger-vps).
 
-From version 0.1.13 on, `--new-key <name>` instead of `--show-admin-key` makes one more key
+On a fresh install, `/ui` first offers "Create the first admin key" (open for an hour after each
+start; see [First admin key](docs/user-guide/en/installation.md#first-admin-key)); more keys are
+created in the playground's "Access" tab. From version 0.1.13 on, `--new-key <name>` instead of `--show-admin-key` makes one more key
 (for another person, or with the role `user`) and prints the line for `API_KEYS`;
 [API keys: show, create, enter](docs/user-guide/en/installation.md#api-keys-show-create-enter)
 shows where it goes with Docker, on Hostinger and without Docker.

@@ -58,7 +58,9 @@ Englisch.
 - **Schnittstellen.** Eine REST-API mit OpenAPI unter `/docs`, Jobs für lange Arbeiten, ein
   MCP-Server mit 12 Tools und eine Spielwiese unter `/ui` auf Deutsch und Englisch.
 - **Betrieb.** Docker Compose und ein Helm-Chart; zustandslose Pods, der Zustand liegt in Valkey;
-  API-Schlüssel mit den Rollen `user` und `admin` und einer Ratenbegrenzung pro Schlüssel; ein
+  API-Schlüssel mit den Rollen `user` und `admin` und einer Ratenbegrenzung pro Schlüssel, von
+  einem Admin im Reiter „Zugänge“ der Spielwiese erstellt und widerrufen (auf einer frischen
+  Installation mit einer einmaligen Einrichtung des ersten Admins); ein
   Ergebnis-Cache; ein SSRF-Schutz und Grenzen für Bytes und Zeit bei jedem Abruf; JSON-Logs,
   Prometheus-Metriken und Health-Checks auf einem internen Port; Trace-Header werden
   durchgereicht.
@@ -77,6 +79,7 @@ Englisch.
 | `POST /v1/search` | Eine Websuche über das SearXNG des Dienstes: die Treffer mit URL, Titel und Ausschnitt. |
 | `GET /v1/jobs/{id}`, `DELETE /v1/jobs/{id}` | Zustand und Ergebnisse eines Jobs; ihn abbrechen. |
 | `GET /v1/jobs/{id}/artifacts/{name}` | Eine Datei eines Jobs, etwa ein Screenshot. |
+| `GET /v1/admin/keys`, `POST /v1/admin/keys`, `DELETE /v1/admin/keys/{name}` | Nur für Admins: API-Schlüssel zur Laufzeit auflisten, erstellen und widerrufen. |
 | `GET /v1/info` | Die Version des Dienstes, die Rolle des Schlüssels, die Funktionen, die der Schlüssel nutzen kann, und die Grenzen. |
 
 Jede Antwort hat dieselbe Ergebnishülle (`status`, `error.code`, `error.retryable`,
@@ -141,7 +144,10 @@ Windows-PowerShell stehen unter
 Manager von Hostinger stellt dieselbe Datei über die URL dieses Repositorys bereit: siehe
 [Hostinger-VPS](docs/user-guide/de/installation.md#hostinger-vps).
 
-Ab Version 0.1.13 erzeugt `--new-key <name>` statt `--show-admin-key` einen weiteren
+Auf einer frischen Installation bietet `/ui` zuerst „Ersten Admin-Schlüssel anlegen“ an (nach
+jedem Start eine Stunde lang offen; siehe
+[Erster Admin-Schlüssel](docs/user-guide/de/installation.md#erster-admin-schlüssel)); weitere
+Schlüssel erstellen Sie im Reiter „Zugänge“ der Spielwiese. Ab Version 0.1.13 erzeugt `--new-key <name>` statt `--show-admin-key` einen weiteren
 Schlüssel (für eine andere Person oder mit der Rolle `user`) und gibt die Zeile für `API_KEYS`
 aus;
 [API-Schlüssel: anzeigen, erzeugen, eintragen](docs/user-guide/de/installation.md#api-schlüssel-anzeigen-erzeugen-eintragen)

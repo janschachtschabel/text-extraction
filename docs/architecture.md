@@ -17,7 +17,7 @@ API pods ──fetch (SSRF guard)──▶ target websites and files
 API pods, workers ──▶ document children (MarkItDown: PDF text layers, Office, EPUB, CSV)
 API pods, workers ──▶ media children (youtube-transcript-api, yt-dlp: subtitles, metadata)
                       ──egress proxy (SSRF guard)──▶ video platforms
-API pods ──jobs──▶ Valkey (queues, results, cache, rate limits, fingerprints)
+API pods ──jobs──▶ Valkey (queues, results, cache, rate limits, fingerprints, managed API keys)
 API pods ──search (JSON, internal)──▶ SearXNG (optional, unmodified container)
                                       ──▶ engine APIs (Wikipedia, OpenAlex, ...)
 Valkey ◀──▶ extract-worker  (fast pipeline: batch items from the fair queue)
@@ -471,6 +471,36 @@ optional rate limit.
   leaves the fields without a value missing with `llm_unavailable`. Jobs keep the owner's role,
   so a worker applies the same rule. A feature switched off (`*_ENABLED`) is off for
   every key and keeps its own 400.
+
+- **Managed keys and the first-admin setup (package 27).** Besides `API_KEYS` / `API_KEYS_FILE`,
+  admins create and revoke keys at runtime (`API_KEYS_MANAGED_ENABLED`, default true; code in
+  `managed_keys.py`, `keys_api.py`, `ui/keys_views.py`, `ui/setup_views.py`). Only the SHA-256 is
+  stored; the raw key is in the `POST` answer once. Valkey state: hash `apikeys` (field = name,
+  value = JSON role, sha256, rate limit, created at/by), hash `apikeys:used` (last use per name,
+  written at most once a minute), `apikeys:setup-started` (time of the last start of an API
+  process), `apikeys:setup-done` (set once, with SET NX, when the setup created its admin key) and
+  `apikeys:setup-fail:{hour}` (wrong setup codes within a UTC hour, all pods together). Each pod
+  keeps a snapshot of the managed keys and re-reads it every `API_KEYS_REFRESH_SECONDS` (at once
+  on the pod that changed it). Routes (admin role, rate limited, `Cache-Control: no-store`, router
+  included only while the store exists): `GET /v1/admin/keys` (the configured keys first, then
+  the managed ones), `POST /v1/admin/keys` (`name`, `role`, `rate_limit_per_minute`; 201 with
+  `key` once), `DELETE /v1/admin/keys/{name}`. Errors: 422 `invalid_request`, 409 `conflict`
+  (name taken, `API_KEYS_MANAGED_MAX`, or a key of `API_KEYS`), 404 `not_found`, 403 `forbidden`,
+  503 `internal_error` retryable while Valkey fails. The playground's "Access" tab calls the same
+  core functions (`listed_keys` and the store). The setup is part of `GET /ui` and a form post at
+  `/ui/run/setup`: while it is open (`SETUP_ENABLED`, `AUTH_MODE=api_key`, managed keys on,
+  `apikeys:setup-done` unset and within `SETUP_WINDOW_MINUTES` of `apikeys:setup-started`) the
+  login box is replaced by "Create the first admin key"; `SETUP_CODE` (12+ characters, constant
+  time compare) is asked for too when set, and 10 wrong codes in a UTC hour lock it until the next
+  hour. Rulings: **R27-1** managed keys live in Valkey with a per-pod snapshot, so pods stay
+  stateless and a revoke applies within the refresh interval. **R27-2** a configured key wins on a
+  name clash: the managed one is listed `shadowed` and can be revoked, the configured one keeps
+  working. **R27-3** there is no MCP tool for admin keys, on purpose: an agent should not mint
+  keys. **R27-4** the setup needs no code by default (Jan's ruling, 2026-12-18): the risk of the
+  page being open briefly is accepted, so it is bounded by the window after each start and by the
+  optional self-chosen `SETUP_CODE`, which needs nothing generated. **R27-5** the Helm chart ships
+  the setup off (`SETUP_ENABLED=false`): Helm installs bring their keys in `API_KEYS`. A lost
+  Valkey reopens the setup, and its managed keys are gone too; the key of the init log survives.
 
 There is no auth-free internal API: cluster-internal callers send a key like any other caller
 (only `AUTH_MODE=none` turns authentication off, for every caller at once).

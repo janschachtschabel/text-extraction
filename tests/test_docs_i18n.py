@@ -25,7 +25,7 @@ from text_extraction.job_models import BatchRequest
 from text_extraction.mcp_server.server import TOOL_ROUTES
 from text_extraction.pii.types import ENTITY_TYPES
 from text_extraction.search.types import SearchRequest
-from text_extraction.settings import Settings
+from text_extraction.settings import ApiKey, Settings
 from text_extraction.site.types import SiteStructureRequest
 from text_extraction.structured.types import StructuredStrategy
 from text_extraction.ui.i18n import CATALOGUES, LANGUAGES, Language, help_url
@@ -209,7 +209,10 @@ def _read(path: Path) -> str:
 
 @pytest.fixture(scope="module")
 def app_paths() -> list[list[str]]:
-    app = create_public_app(Settings(auth_mode="none"), FakeAsyncRedis(), CollectorRegistry())
+    # With API keys the app has the managed-keys store, so `/v1/admin/keys` is in its paths.
+    key = ApiKey(name="docs", role="admin", sha256="0" * 64)
+    settings = Settings(auth_mode="api_key", api_keys=[key])
+    app = create_public_app(settings, FakeAsyncRedis(), CollectorRegistry())
     return [_segments(path) for path in app.openapi()["paths"]]
 
 

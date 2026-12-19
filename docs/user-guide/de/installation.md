@@ -95,8 +95,11 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
 Beim ersten Start legt der einmalige Dienst `init` die Geheimnisse im Volume `secrets` an und
 behält sie danach: das Valkey-Passwort und einen Admin-API-Schlüssel. Der Schlüssel steht einmal
 im Log von `init`; der Befehl mit `--show-admin-key` oben gibt ihn jederzeit aus. Weitere Schlüssel
-(für andere Personen oder mit der Rolle `user`) gehören in `API_KEYS` in `.env`; sie gelten
-zusammen mit dem erzeugten: siehe [API-Schlüssel: anzeigen, erzeugen, eintragen](#api-schlüssel-anzeigen-erzeugen-eintragen).
+(für andere Personen oder mit der Rolle `user`) erstellen Sie im Reiter „Zugänge“ der Spielwiese;
+oder sie gehören in `API_KEYS` in `.env` und gelten zusammen mit dem erzeugten: siehe
+[API-Schlüssel: anzeigen, erzeugen, eintragen](#api-schlüssel-anzeigen-erzeugen-eintragen). Auf
+einer frischen Installation bietet die Spielwiese nach jedem Start eine Stunde lang an, den
+[ersten Admin-Schlüssel zu erstellen](#erster-admin-schlüssel).
 
 In der Windows-PowerShell lauten dieselben Schritte:
 
@@ -136,20 +139,26 @@ braucht der Stack im Leerlauf etwa 6 GiB.
 1. Docker Manager, Compose, „Compose from URL“: `https://github.com/janschachtschabel/text-extraction`
    eintragen, den vorgeschlagenen Namen (`text-extraction`) übernehmen und bereitstellen. Die erste
    Bereitstellung lädt die Images und die Modelle (etwa 3 GB Modelle) und dauert einige Minuten.
-2. Den Admin-Schlüssel holen: in der Webkonsole (siehe unten)
-   `cd /docker/text-extraction && docker compose run --rm -T init text-extraction-init --show-admin-key`
-   ausführen, oder ihn in den Logs des Projekts beim Dienst `init` finden (Ereignis
-   `init_admin_key_created`, Feld `admin_key`).
-3. Das Projekt bearbeiten: `DOMAIN` in `.env` setzen (etwa den VPS-Hostnamen
+2. Das Projekt bearbeiten: `DOMAIN` in `.env` setzen (etwa den VPS-Hostnamen
    `srvNNNNNN.hstgr.cloud` oder Ihre eigene Domain mit einem A-Eintrag auf den VPS), wahlweise
    `API_PORT` (der Port auf dem Server, Standard `8080`; `127.0.0.1:8080` lässt die API nur über
    HTTPS durch Traefik erreichen), dann erneut bereitstellen. Das Zertifikat holt Traefik selbst.
    Solange `DOMAIN` leer ist, zeigt das Traefik-Log einen Fehler zu einer leeren `Host()`-Regel:
    Der ist harmlos.
-4. `https://<DOMAIN>/ui` öffnen und mit dem Schlüssel anmelden.
-5. Wahlweise weitere Schlüssel: in der Webkonsole mit `--new-key` erzeugen und in den
-   Umgebungsvariablen des Projekts eintragen, wie [Hostinger und andere Docker-Oberflächen](#hostinger-und-andere-docker-oberflächen)
-   zeigt.
+3. Innerhalb der Stunde nach der Bereitstellung `https://<DOMAIN>/ui` (oder
+   `http://<Server>:8080/ui`) öffnen. Die Seite bietet „Ersten Admin-Schlüssel anlegen“ an:
+   einen Namen eingeben, den Schlüssel erstellen, kopieren (er wird nur einmal angezeigt) und
+   „Jetzt anmelden“ drücken. Siehe [Erster Admin-Schlüssel](#erster-admin-schlüssel).
+4. Weitere Schlüssel für andere Personen erstellen Sie im Reiter „Zugänge“ der Spielwiese, siehe
+   [Schlüssel in der Spielwiese erstellen und widerrufen](#schlüssel-in-der-spielwiese-erstellen-und-widerrufen).
+
+Der Weg über die Konsole funktioniert weiterhin, etwa wenn die Stunde vorbei ist und Sie nicht neu
+bereitstellen möchten: Der erzeugte Admin-Schlüssel steht in der Webkonsole (siehe unten) mit
+`cd /docker/text-extraction && docker compose run --rm -T init text-extraction-init --show-admin-key`
+oder in den Logs des Projekts beim Dienst `init` (Ereignis `init_admin_key_created`, Feld
+`admin_key`). Weitere Schlüssel können Sie auch mit `--new-key` erzeugen und in den
+Umgebungsvariablen des Projekts eintragen, wie [Hostinger und andere Docker-Oberflächen](#hostinger-und-andere-docker-oberflächen)
+zeigt.
 
 Eine fehlgeschlagene Bereitstellung zeigt nur „Bereitstellung fehlgeschlagen“ oder „Projekt nicht
 gefunden“; die Webkonsole (eine Root-Shell) zeigt die eigentliche Meldung:
@@ -263,20 +272,79 @@ muss weiterhin `compliance: ignore` wählen); `false` in `.env` schaltet es aus.
 
 ## API-Schlüssel: anzeigen, erzeugen, eintragen
 
-Der Dienst prüft jede Anfrage gegen eine Liste von Schlüsseln. Für jeden Schlüssel enthält die
-Liste einen Namen, eine Rolle und den SHA-256 des Schlüssels, nie den Schlüssel selbst: Es gibt
-also immer zwei Teile.
+Am bequemsten geht es in der Spielwiese: Ein Admin öffnet den Reiter „Zugänge“ und erstellt, listet
+und widerruft dort Schlüssel, ohne Konsole und ohne erneute Bereitstellung. Die nächsten beiden
+Abschnitte beschreiben das und den ersten Admin-Schlüssel. Der Rest dieser Seite (der erzeugte
+Schlüssel, `--new-key`, `API_KEYS`) ist der Weg über die Konsole, für Helm, Automatisierung und
+Installationen ohne Spielwiese.
+
+Der Dienst prüft jede Anfrage gegen die Schlüssel aus `API_KEYS` und die in der Spielwiese
+erstellten. Für jeden Schlüssel hält er einen Namen, eine Rolle und den SHA-256 des Schlüssels,
+nie den Schlüssel selbst: Es gibt also immer zwei Teile.
 
 - Der Schlüssel: 64 Buchstaben und Ziffern. Sie behalten ihn, senden ihn mit jeder Anfrage als
   `Authorization: Bearer <key>` und melden sich damit an der Spielwiese an. Aus der Liste lässt er
   sich nicht zurückgewinnen: Ist er verloren, erzeugen Sie einen neuen.
-- Sein Eintrag in `API_KEYS`: `[{"name":"jan","role":"user","sha256":"…"}]`, eine JSON-Liste
-  in den Einstellungen. Mehrere Schlüssel teilen sich eine Liste: `[{…},{…}]`.
+- Sein Eintrag: Bei einem in der Spielwiese erstellten Schlüssel speichert ihn der Dienst selbst
+  (in Valkey). Beim Weg über die Konsole ist es ein Eintrag in `API_KEYS`:
+  `[{"name":"jan","role":"user","sha256":"…"}]`, eine JSON-Liste in den Einstellungen. Mehrere
+  Schlüssel teilen sich eine Liste: `[{…},{…}]`.
 
 Die Rolle ist `user` oder `admin`: Ein Admin darf außerdem die Website-Regeln abschalten (und damit
 die maximale Extraktion nutzen), XPath-Selektoren und die Aktion `evaluate` verwenden und jeden Job
 lesen. [API-Schlüssel](usage.md#api-schlüssel) in der Anleitung zur Nutzung beschreibt die Rollen
 und die Fehlerantworten.
+
+### Erster Admin-Schlüssel
+
+Auf einer frischen Docker-Compose- oder Hostinger-Installation hat noch niemand einen Schlüssel,
+außer dem, den `init` erzeugt hat. Öffnen Sie `https://<DOMAIN>/ui` (oder
+`http://<Server>:8080/ui`): Solange dort kein Admin-Schlüssel erstellt wurde, zeigt die Seite
+„Ersten Admin-Schlüssel anlegen“ statt des Anmeldefelds.
+
+1. Geben Sie einen Namen ein (Buchstaben, Ziffern, `.`, `_` und `-`; zum Beispiel Ihren Vornamen)
+   und erstellen Sie den Schlüssel.
+2. Der Schlüssel wird nur einmal angezeigt. Kopieren Sie ihn in einen Passwortmanager: Wer ihn
+   hat, verwaltet den Dienst.
+3. Drücken Sie „Jetzt anmelden“. Die Seite schließt sich für immer: Sie bietet die Einrichtung
+   nie wieder an.
+
+Wann die Einrichtung offen ist:
+
+- Sie ist nach jedem Start des Dienstes für `SETUP_WINDOW_MINUTES` offen (Standard 60). Danach
+  zeigt `/ui` das Anmeldefeld und einen Hinweis. Um sie wieder zu öffnen, stellen Sie den Dienst
+  erneut bereit oder starten ihn neu, solange die Einrichtung nie abgeschlossen wurde; oder Sie
+  melden sich mit dem Admin-Schlüssel aus dem `init`-Log an (`--show-admin-key`).
+- `SETUP_CODE` (wahlweise) schützt diese Stunde: Setzen Sie in `.env` (oder in den Variablen der
+  Oberfläche) einen beliebigen eigenen Satz von mindestens 12 Zeichen, es gibt nichts zu erzeugen,
+  und die Einrichtung fragt ihn zusätzlich ab. Mehr als 10 falsche Codes in einer Stunde sperren
+  die Einrichtung bis zur nächsten vollen Stunde.
+- Gehen die Daten von Valkey verloren (etwa durch `docker compose down -v`), öffnet sich die
+  Einrichtung nach dem nächsten Start wieder: Die in der Spielwiese erstellten Schlüssel sind dann
+  ebenfalls weg. Der Schlüssel aus dem `init`-Log bleibt im Volume `secrets` erhalten.
+- `SETUP_ENABLED=false` schaltet die Einrichtung ab. Das Helm-Chart liefert sie abgeschaltet aus.
+
+### Schlüssel in der Spielwiese erstellen und widerrufen
+
+Ein Admin sieht in der Spielwiese (`/ui`) den Reiter „Zugänge“:
+
+- Einen Schlüssel erstellen: ein Name, die Rolle (`user` oder `admin`) und wahlweise eine
+  Ratenbegrenzung (Aufrufe pro Minute; leer ist der Standard des Dienstes). Der Schlüssel wird
+  einmal angezeigt, mit Schaltflächen zum Kopieren und einem fertigen Satz zum Weitergeben
+  („Öffnen Sie … und melden Sie sich mit diesem Schlüssel an: …“).
+- Die Liste: alle Schlüssel. Schlüssel aus `API_KEYS` sind markiert und nur lesbar (ändern Sie
+  sie in den Einstellungen). Hier erstellte Schlüssel zeigen, wann sie erstellt und zuletzt benutzt
+  wurden, und eine Schaltfläche „Widerrufen“.
+- Widerrufen wirkt sofort auf der Instanz, die Sie benutzen, und innerhalb von
+  `API_KEYS_REFRESH_SECONDS` (Standard 5) auf den anderen. Widerrufen Sie den Schlüssel, mit dem
+  Sie angemeldet sind, werden Sie abgemeldet.
+- Ein hier erstellter Schlüssel, dessen Name auch in `API_KEYS` steht, ist als „Nicht in Gebrauch“
+  markiert: Der konfigurierte Schlüssel gewinnt. Widerrufen Sie den verwalteten, bleibt der
+  konfigurierte Schlüssel gültig.
+
+`API_KEYS_MANAGED_ENABLED=false` blendet den Reiter und die API aus: Dann zählen nur Schlüssel aus
+`API_KEYS`. Für Skripte geht dasselbe über REST: `GET`, `POST` und `DELETE /v1/admin/keys`, siehe
+[API-Schlüssel](usage.md#api-schlüssel) in der Anleitung zur Nutzung.
 
 ### Den erzeugten Admin-Schlüssel anzeigen
 
