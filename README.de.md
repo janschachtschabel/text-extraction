@@ -171,6 +171,10 @@ und ein Wert darin geht einem geänderten Standard vor: Vergleichen Sie sie nach
 [CHANGELOG.md](CHANGELOG.md) (Englisch) nennt jede Änderung und unter „Upgrade“, was zu tun ist.
 Bei Hostinger behält ein erneutes Bereitstellen die erste Compose-Datei: Ein Release, das sie
 ändert, braucht [Auf Hostinger aktualisieren](docs/user-guide/de/installation.md#auf-hostinger-aktualisieren).
+Nach dem Aktualisieren einer bestehenden Installation zeigt `/ui` womöglich „Ersten Admin-Schlüssel
+anlegen“, bis sich ein Admin einmal anmeldet: Öffnen Sie darunter „Sie haben schon einen Schlüssel?
+Anmelden“ und melden Sie sich mit Ihrem Admin-Schlüssel an (der Schlüssel aus dem `init`-Log
+genügt); das schließt die Einrichtung endgültig.
 
 ## Anwendungsfälle
 

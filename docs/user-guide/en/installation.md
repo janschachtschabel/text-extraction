@@ -117,6 +117,9 @@ Docker merely restarts keeps its image. `TEXT_EXTRACTION_VERSION` in `.env` or t
 release, for example `0.1.10`; set it only when you want that. This file needs `0.1.8` or later:
 older images have no `init` service. The releases and their notes are on the
 [releases page](https://github.com/janschachtschabel/text-extraction/releases).
+After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs
+in once: open "Already have a key? Log in" below it and log in with your admin key (the key from
+the `init` log works too); that closes the setup for good.
 
 For HTTPS, the `api` service carries labels for a Traefik in front of it (Hostinger's VPS runs
 one): set `DOMAIN` in `.env` to the bare host name whose DNS points at the server, for example
@@ -181,6 +184,10 @@ change of the root compose file needs the new file once; 0.1.13, for example, ad
 1. In the Docker Manager, open the project's compose file and replace its whole text with the
    current [docker-compose.yml](../../../docker-compose.yml) from `main`.
 2. Keep the environment variables as they are, save and deploy again.
+
+After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs
+in once: open "Already have a key? Log in" below it and log in with your admin key (the key from
+the `init` log works too); that closes the setup for good.
 
 The same in the web console (`grep -c searxng` printing `0` marks a compose file from before
 0.1.13; the copy `docker-compose.yml.old` keeps the old one):
@@ -288,6 +295,10 @@ created there, the page shows "Create the first admin key" instead of the login 
 2. The key is shown once. Copy it into a password manager: whoever holds it manages the service.
 3. Press "Log in now". The page closes for good: it never offers the setup again.
 
+Already have an admin key (the one from the `init` log, or one created earlier)? Open "Already have
+a key? Log in" below the setup form and log in there. The first login with any admin key closes the
+setup for good as well, also over REST or MCP.
+
 When the setup is open:
 
 - It is open for `SETUP_WINDOW_MINUTES` (default 60) after each start of the service. After that
@@ -296,7 +307,8 @@ When the setup is open:
   (`--show-admin-key`).
 - `SETUP_CODE` (optional) protects the hour: set any phrase of your own of at least 12 characters
   in `.env` (or the panel's variables), nothing to generate, and the setup asks for it too. More
-  than 10 wrong codes in one hour block the setup until the next full hour.
+  After 10 wrong codes in one hour the setup refuses every further attempt, even the right code,
+  until the next full hour.
 - If Valkey's data is lost (for example `docker compose down -v`), the setup opens again after
   the next start: the keys created in the playground are gone too. The key from the `init` log
   survives in the volume `secrets`.
@@ -312,7 +324,10 @@ An admin sees the tab "Access" in the playground (`/ui`):
 - The list: every key. Keys from `API_KEYS` are marked and read-only (change them in the
   settings). Keys created here show when they were created and last used, and a "Revoke" button.
 - Revoking takes effect at once on the instance you use and within `API_KEYS_REFRESH_SECONDS`
-  (default 5) on the others. If you revoke the key you are logged in with, you are logged out.
+  (default 5) on the others. If you revoke the key you are logged in with, you are logged out; if
+  it was your only admin key, only the key from the `init` log remains.
+- A revoked key's name cannot be given to a new key for `JOB_TTL_SECONDS` (default a day): jobs
+  belong to the key's name, and a new key of that name could read the old key's jobs.
 - A key created here whose name also exists in `API_KEYS` is marked "Not in use": the configured
   key wins. Revoking the managed one leaves the configured key working.
 

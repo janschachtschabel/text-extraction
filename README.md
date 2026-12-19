@@ -155,6 +155,9 @@ over a changed default: compare it with `.env.example` after an update.
 [CHANGELOG.md](CHANGELOG.md) lists every change and, under "Upgrade", what to do. On Hostinger a
 redeploy keeps the first compose file: a release that changes it needs
 [Update on Hostinger](docs/user-guide/en/installation.md#update-on-hostinger).
+After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs
+in once: open "Already have a key? Log in" below it and log in with your admin key (the key from
+the `init` log works too); that closes the setup for good.
 
 ## Use cases
 

@@ -16,10 +16,12 @@ in the image tags; a release is the Git tag `vX.Y.Z` on `main`.
   `Cache-Control: no-store`) and the playground's new "Access" tab (English "Access", German
   "Zugänge") with copy buttons and a hand-over sentence. The keys are stored hashed in Valkey and
   work on every pod within `API_KEYS_REFRESH_SECONDS` (default 5). Keys from `API_KEYS` stay
-  listed, read-only, and win on a name clash. There is no MCP tool for it, on purpose.
+  listed, read-only, and win on a name clash. There is no MCP tool for it, on purpose. A revoked
+  key's name waits `JOB_TTL_SECONDS` before a new key may take it, as jobs belong to the name.
 - A one-time first-admin setup: on an install where no admin key was created that way, `/ui` shows
   "Create the first admin key" in place of the login box, for `SETUP_WINDOW_MINUTES` (default 60)
-  after each start of the service; it closes for good once the key exists. Optional `SETUP_CODE`
+  after each start of the service, with the normal login folded below it; it closes for good once
+  the key exists or an admin key has authenticated. Optional `SETUP_CODE`
   (a phrase of your own, 12 characters or more) is asked for too; 10 wrong codes in an hour lock it.
   New settings: `API_KEYS_MANAGED_ENABLED`, `API_KEYS_REFRESH_SECONDS`, `API_KEYS_MANAGED_MAX`,
   `SETUP_ENABLED`, `SETUP_WINDOW_MINUTES`, `SETUP_CODE`. The Helm chart ships the setup off.
@@ -27,10 +29,11 @@ in the image tags; a release is the Git tag `vX.Y.Z` on `main`.
 ### Upgrade
 
 - Existing installs keep working: keys and settings are unchanged. The setup opens on the next
-  start only if it was never completed. On an existing compose install that uses the init admin
-  key this means the setup box appears on `/ui` for an hour after the update: complete it (it
-  creates one more admin key) or set `SETUP_ENABLED=false` to switch it off. A
-  `SETUP_CODE` keeps strangers out of that hour.
+  start only if it was never completed and no admin key has authenticated since. On an existing
+  compose install that uses the init admin key the setup box may appear on `/ui` after the update
+  until an admin logs in once: open "Already have a key? Log in" below it and log in with your key,
+  which closes the setup for good (any admin call over REST or MCP does too). Or set
+  `SETUP_ENABLED=false` to switch it off. A `SETUP_CODE` keeps strangers out of that time.
 - `API_KEYS_MANAGED_ENABLED=false` brings back "only keys from `API_KEYS`": no tab, no routes.
 
 ### Changed

@@ -63,7 +63,9 @@ soll keine Schlüssel erstellen.
 
 Ein neuer oder widerrufener Schlüssel gilt sofort auf der Instanz, die geantwortet hat, und
 innerhalb von `API_KEYS_REFRESH_SECONDS` (Standard 5) auf den anderen. Fehler: 422
-`invalid_request` bei einem falschen oder reservierten Namen, 409 `conflict` bei einem vergebenen
+`invalid_request` bei einem falschen oder reservierten Namen oder beim Namen eines Schlüssels, der
+vor weniger als `JOB_TTL_SECONDS` widerrufen wurde (sein Detail hat `type: name_revoked`: Jobs
+gehören zum Namen des Schlüssels, darum wartet der Name, bis sie ablaufen), 409 `conflict` bei einem vergebenen
 Namen, wenn schon `API_KEYS_MANAGED_MAX` Schlüssel existieren oder wenn Sie einen Schlüssel aus
 `API_KEYS` widerrufen (entfernen Sie ihn dort), 404 `not_found` bei einem unbekannten Namen und
 503 `internal_error` (wiederholbar), solange Valkey nicht erreichbar ist.

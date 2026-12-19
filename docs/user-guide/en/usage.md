@@ -58,7 +58,8 @@ There is no MCP tool for it, on purpose: an agent should not create keys.
 
 A new or revoked key applies at once on the instance that answered and within
 `API_KEYS_REFRESH_SECONDS` (default 5) on the others. Errors: 422 `invalid_request` for a bad or
-reserved name, 409 `conflict` for a taken name, when `API_KEYS_MANAGED_MAX` keys exist, or when you
+reserved name, or for the name of a key revoked less than `JOB_TTL_SECONDS` ago (its detail has
+`type: name_revoked`: jobs belong to the key's name, so the name waits until they expire), 409 `conflict` for a taken name, when `API_KEYS_MANAGED_MAX` keys exist, or when you
 revoke a key of `API_KEYS` (remove it there), 404 `not_found` for an unknown name, and 503
 `internal_error` (retryable) while Valkey is unavailable. `API_KEYS_MANAGED_ENABLED=false` removes
 the routes.

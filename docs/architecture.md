@@ -477,8 +477,13 @@ optional rate limit.
   `managed_keys.py`, `keys_api.py`, `ui/keys_views.py`, `ui/setup_views.py`). Only the SHA-256 is
   stored; the raw key is in the `POST` answer once. Valkey state: hash `apikeys` (field = name,
   value = JSON role, sha256, rate limit, created at/by), hash `apikeys:used` (last use per name,
-  written at most once a minute), `apikeys:setup-started` (time of the last start of an API
-  process), `apikeys:setup-done` (set once, with SET NX, when the setup created its admin key) and
+  written at most once a minute), `apikeys:revoked:{name}` (a revoked name, with the TTL
+  `JOB_TTL_SECONDS`: jobs are owned by the key's name, so a new key may not take it while they
+  live; 422), `apikeys:setup-started` (time of the last start of an API process),
+  `apikeys:setup-done` (set once, with SET NX, when the setup created its admin key or when an
+  admin key first authenticates: REST's `authenticate`, which the playground's login forwards to,
+  and the MCP gate; each pod writes it at most once, off the request path, so an install whose
+  admin uses the init key does not reopen the setup at every start) and
   `apikeys:setup-fail:{hour}` (wrong setup codes within a UTC hour, all pods together). Each pod
   keeps a snapshot of the managed keys and re-reads it every `API_KEYS_REFRESH_SECONDS` (at once
   on the pod that changed it). Routes (admin role, rate limited, `Cache-Control: no-store`, router
@@ -490,7 +495,7 @@ optional rate limit.
   core functions (`listed_keys` and the store). The setup is part of `GET /ui` and a form post at
   `/ui/run/setup`: while it is open (`SETUP_ENABLED`, `AUTH_MODE=api_key`, managed keys on,
   `apikeys:setup-done` unset and within `SETUP_WINDOW_MINUTES` of `apikeys:setup-started`) the
-  login box is replaced by "Create the first admin key"; `SETUP_CODE` (12+ characters, constant
+  login box is replaced by "Create the first admin key" (the login form folded below it); `SETUP_CODE` (12+ characters, constant
   time compare) is asked for too when set, and 10 wrong codes in a UTC hour lock it until the next
   hour. Rulings: **R27-1** managed keys live in Valkey with a per-pod snapshot, so pods stay
   stateless and a revoke applies within the refresh interval. **R27-2** a configured key wins on a

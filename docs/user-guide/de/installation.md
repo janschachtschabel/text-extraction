@@ -123,6 +123,10 @@ ghcr.io; ein Container, den Docker nur neu startet, behält sein Image.
 setzen Sie es nur, wenn Sie das wollen. Diese Datei braucht `0.1.8` oder neuer: Ältere Images
 haben keinen Dienst `init`. Die Versionen und ihre Notizen stehen auf der
 [Release-Seite](https://github.com/janschachtschabel/text-extraction/releases).
+Nach dem Aktualisieren einer bestehenden Installation zeigt `/ui` womöglich „Ersten Admin-Schlüssel
+anlegen“, bis sich ein Admin einmal anmeldet: Öffnen Sie darunter „Sie haben schon einen Schlüssel?
+Anmelden“ und melden Sie sich mit Ihrem Admin-Schlüssel an (der Schlüssel aus dem `init`-Log
+genügt); das schließt die Einrichtung endgültig.
 
 Für HTTPS trägt der Dienst `api` Labels für ein vorgeschaltetes Traefik (der VPS von Hostinger hat
 eines): Setzen Sie `DOMAIN` in `.env` auf den reinen Hostnamen, dessen DNS auf den Server zeigt,
@@ -191,6 +195,11 @@ ihn hat die Spielwiese keinen Tab „Suche“.
 1. Im Docker Manager die Compose-Datei des Projekts öffnen und ihren ganzen Text durch die
    aktuelle [docker-compose.yml](../../../docker-compose.yml) aus `main` ersetzen.
 2. Die Umgebungsvariablen lassen, wie sie sind, speichern und erneut bereitstellen.
+
+Nach dem Aktualisieren einer bestehenden Installation zeigt `/ui` womöglich „Ersten Admin-Schlüssel
+anlegen“, bis sich ein Admin einmal anmeldet: Öffnen Sie darunter „Sie haben schon einen Schlüssel?
+Anmelden“ und melden Sie sich mit Ihrem Admin-Schlüssel an (der Schlüssel aus dem `init`-Log
+genügt); das schließt die Einrichtung endgültig.
 
 Dasselbe in der Webkonsole (gibt `grep -c searxng` `0` aus, stammt die Compose-Datei von vor
 0.1.13; die Kopie `docker-compose.yml.old` behält die alte):
@@ -309,6 +318,11 @@ außer dem, den `init` erzeugt hat. Öffnen Sie `https://<DOMAIN>/ui` (oder
 3. Drücken Sie „Jetzt anmelden“. Die Seite schließt sich für immer: Sie bietet die Einrichtung
    nie wieder an.
 
+Sie haben schon einen Admin-Schlüssel (den aus dem `init`-Log oder einen früher erstellten)? Öffnen
+Sie unter dem Formular der Einrichtung „Sie haben schon einen Schlüssel? Anmelden“ und melden Sie
+sich dort an. Die erste Anmeldung mit einem beliebigen Admin-Schlüssel schließt die Einrichtung
+ebenfalls endgültig, auch über REST oder MCP.
+
 Wann die Einrichtung offen ist:
 
 - Sie ist nach jedem Start des Dienstes für `SETUP_WINDOW_MINUTES` offen (Standard 60). Danach
@@ -317,8 +331,9 @@ Wann die Einrichtung offen ist:
   melden sich mit dem Admin-Schlüssel aus dem `init`-Log an (`--show-admin-key`).
 - `SETUP_CODE` (wahlweise) schützt diese Stunde: Setzen Sie in `.env` (oder in den Variablen der
   Oberfläche) einen beliebigen eigenen Satz von mindestens 12 Zeichen, es gibt nichts zu erzeugen,
-  und die Einrichtung fragt ihn zusätzlich ab. Mehr als 10 falsche Codes in einer Stunde sperren
-  die Einrichtung bis zur nächsten vollen Stunde.
+  und die Einrichtung fragt ihn zusätzlich ab. Nach 10 falschen Codes in einer Stunde lehnt die
+  Einrichtung jeden weiteren Versuch bis zur nächsten vollen Stunde ab, auch mit dem richtigen
+  Code.
 - Gehen die Daten von Valkey verloren (etwa durch `docker compose down -v`), öffnet sich die
   Einrichtung nach dem nächsten Start wieder: Die in der Spielwiese erstellten Schlüssel sind dann
   ebenfalls weg. Der Schlüssel aus dem `init`-Log bleibt im Volume `secrets` erhalten.
@@ -337,7 +352,11 @@ Ein Admin sieht in der Spielwiese (`/ui`) den Reiter „Zugänge“:
   wurden, und eine Schaltfläche „Widerrufen“.
 - Widerrufen wirkt sofort auf der Instanz, die Sie benutzen, und innerhalb von
   `API_KEYS_REFRESH_SECONDS` (Standard 5) auf den anderen. Widerrufen Sie den Schlüssel, mit dem
-  Sie angemeldet sind, werden Sie abgemeldet.
+  Sie angemeldet sind, werden Sie abgemeldet; war er Ihr einziger Admin-Schlüssel, bleibt nur der
+  Schlüssel aus dem `init`-Log.
+- Den Namen eines widerrufenen Schlüssels bekommt `JOB_TTL_SECONDS` lang (Standard ein Tag) kein
+  neuer Schlüssel: Jobs gehören zum Namen des Schlüssels, und ein neuer Schlüssel dieses Namens
+  könnte die Jobs des alten lesen.
 - Ein hier erstellter Schlüssel, dessen Name auch in `API_KEYS` steht, ist als „Nicht in Gebrauch“
   markiert: Der konfigurierte Schlüssel gewinnt. Widerrufen Sie den verwalteten, bleibt der
   konfigurierte Schlüssel gültig.
