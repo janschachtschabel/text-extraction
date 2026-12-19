@@ -164,6 +164,9 @@ _OPERATION_IDS = {
     ("post", "/v1/site-structure"): "create_site_structure",
     ("get", "/v1/info"): "info",
     ("post", "/v1/search"): "search",
+    ("get", "/v1/admin/keys"): "list_keys",
+    ("post", "/v1/admin/keys"): "create_key",
+    ("delete", "/v1/admin/keys/{name}"): "revoke_key",
 }
 
 

@@ -73,3 +73,11 @@ def restore_logging() -> Iterator[None]:
         logger.setLevel(saved_level)
         logger.disabled = False
     structlog.reset_defaults()
+
+
+@pytest.fixture(autouse=True)
+def setup_page_off(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The first-admin setup (package 27, ``SETUP_ENABLED``, on by default) would put its box in
+    place of the login box on every fresh Valkey. The suite runs with it off; a test of the
+    setup passes ``setup_enabled=True`` (an argument wins over the environment)."""
+    monkeypatch.setenv("SETUP_ENABLED", "false")

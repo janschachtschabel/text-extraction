@@ -35,9 +35,11 @@ _DESCRIPTIONS = {
     "(jobs too), or a header is invalid (`invalid_request`).",
     "401": "No API key, or an unknown one (`unauthorized`).",
     "403": "The option is for administrators only (`forbidden`).",
-    "404": "No such job or artifact for this key (`not_found`).",
+    "404": "No such job, artifact or key (`not_found`).",
     "413": "The request body is too large (`invalid_request`).",
     "415": "The body is not JSON (`invalid_request`); send `Content-Type: application/json`.",
+    "409": "The key name is taken, the key limit is reached, or the key is set in `API_KEYS` "
+    "(`conflict`).",
     "422": "The request is invalid (`invalid_request`, `error.details` names the fields).",
     "429": "Too many requests or open jobs for this key (`rate_limited`), see `Retry-After`.",
     "503": "The service is busy or its state store is unavailable (`internal_error`, "
@@ -53,6 +55,7 @@ _TAGS = (
     ("/v1/extract", "extraction"),
     ("/v1/info", "service"),
     ("/v1/search", "search"),
+    ("/v1/admin/keys", "keys"),
 )
 
 
@@ -67,6 +70,10 @@ def _statuses(path: str, method: str, settings: Settings) -> list[str]:
         statuses += ["400", "403", "413"]
         if path != "/v1/extract/file":  # the upload is multipart
             statuses.append("415")
+    if path.startswith("/v1/admin/keys"):
+        statuses += ["403", "409"] if method != "post" else ["409"]
+        if "{name}" in path:
+            statuses.append("404")
     if "{job_id}" in path:
         statuses += ["400", "404"]  # 400 while jobs are off
     return statuses

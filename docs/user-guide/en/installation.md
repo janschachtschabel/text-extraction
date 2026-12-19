@@ -91,8 +91,10 @@ curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
 On its first start the one-shot service `init` creates the secrets in the volume `secrets` and
 keeps them afterwards: the Valkey password and an admin API key. The key appears once in the log
 of `init`; the `--show-admin-key` command above prints it at any time. More keys (for other
-people, or with the role `user`) go into `API_KEYS` in `.env`; they count together with the
-generated one: see [API keys: show, create, enter](#api-keys-show-create-enter).
+people, or with the role `user`) are created in the playground's "Access" tab; or they go into
+`API_KEYS` in `.env`, and count together with the generated one: see
+[API keys: show, create, enter](#api-keys-show-create-enter). On a fresh install, the playground
+offers to [create the first admin key](#first-admin-key) for an hour after each start.
 
 In Windows PowerShell the same steps read:
 
@@ -115,6 +117,9 @@ Docker merely restarts keeps its image. `TEXT_EXTRACTION_VERSION` in `.env` or t
 release, for example `0.1.10`; set it only when you want that. This file needs `0.1.8` or later:
 older images have no `init` service. The releases and their notes are on the
 [releases page](https://github.com/janschachtschabel/text-extraction/releases).
+After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs
+in once: open "Already have a key? Log in" below it and log in with your admin key (the key from
+the `init` log works too); that closes the setup for good.
 
 For HTTPS, the `api` service carries labels for a Traefik in front of it (Hostinger's VPS runs
 one): set `DOMAIN` in `.env` to the bare host name whose DNS points at the server, for example
@@ -132,19 +137,23 @@ repository. Plan a VPS with 8 GB of memory or more: with every worker the stack 
    `https://github.com/janschachtschabel/text-extraction`, keep the suggested name
    (`text-extraction`) and deploy. The first deploy downloads the images and the models (about
    3 GB of models) and takes several minutes.
-2. Take the admin key: in the web console (see below) run
-   `cd /docker/text-extraction && docker compose run --rm -T init text-extraction-init --show-admin-key`,
-   or find it in the project's logs of the service `init` (event `init_admin_key_created`, field
-   `admin_key`).
-3. Edit the project: set `DOMAIN` in `.env` (for example the VPS host name
+2. Edit the project: set `DOMAIN` in `.env` (for example the VPS host name
    `srvNNNNNN.hstgr.cloud` or your own domain with an A record pointing at the VPS), optionally
    `API_PORT` (the host port, default `8080`; `127.0.0.1:8080` lets only HTTPS through Traefik
    reach the API), then deploy again. Traefik gets the certificate itself. Until
    `DOMAIN` is set, Traefik's log shows an error about an empty `Host()` rule: that is harmless.
-4. Open `https://<DOMAIN>/ui` and log in with the key.
-5. Optional, more keys: create them in the web console with `--new-key` and enter them in the
-   project's environment variables, as [Hostinger and other Docker panels](#hostinger-and-other-docker-panels)
-   shows.
+3. Within the hour after the deploy, open `https://<DOMAIN>/ui` (or `http://<server>:8080/ui`).
+   The page offers "Create the first admin key": enter a name, create the key, copy it (it is
+   shown once) and press "Log in now". See [First admin key](#first-admin-key).
+4. Create further keys for other people in the playground's "Access" tab, see
+   [Create and revoke keys in the playground](#create-and-revoke-keys-in-the-playground).
+
+The console way still works, for example if the hour is over and you do not want to redeploy: the
+generated admin key is in the web console (see below) with
+`cd /docker/text-extraction && docker compose run --rm -T init text-extraction-init --show-admin-key`,
+or in the project's logs of the service `init` (event `init_admin_key_created`, field
+`admin_key`). More keys can also go into the project's environment variables with `--new-key`, as
+[Hostinger and other Docker panels](#hostinger-and-other-docker-panels) shows.
 
 A failed deploy shows only "Deployment failed" or "Project not found"; the web console (a root
 shell) has the real message:
@@ -175,6 +184,10 @@ change of the root compose file needs the new file once; 0.1.13, for example, ad
 1. In the Docker Manager, open the project's compose file and replace its whole text with the
    current [docker-compose.yml](../../../docker-compose.yml) from `main`.
 2. Keep the environment variables as they are, save and deploy again.
+
+After updating an existing install, `/ui` may show "Create the first admin key" until an admin logs
+in once: open "Already have a key? Log in" below it and log in with your admin key (the key from
+the `init` log works too); that closes the setup for good.
 
 The same in the web console (`grep -c searxng` printing `0` marks a compose file from before
 0.1.13; the copy `docker-compose.yml.old` keeps the old one):
@@ -252,18 +265,75 @@ admin still has to choose `compliance: ignore`); `false` in `.env` switches it o
 
 ## API keys: show, create, enter
 
-The service checks every request against a list of keys. For each key the list holds a name, a
-role and the key's SHA-256, never the key itself: so there are always two parts.
+The easiest way is the playground: an admin opens the "Access" tab and creates, lists and revokes
+keys there, without a console and without a redeploy. The next two sections describe that, and
+the first admin key. The rest of this page (the generated key, `--new-key`, `API_KEYS`) is the
+console way, for Helm, automation and installs without the playground.
+
+The service checks every request against the keys of `API_KEYS` and the keys created in the
+playground. For each key it holds a name, a role and the key's SHA-256, never the key itself: so
+there are always two parts.
 
 - The key: 64 letters and digits. You keep it, send it with every request as
   `Authorization: Bearer <key>` and log in to the playground with it. Nobody can recover it from
   the list: lost is lost, so make a new one.
-- Its entry in `API_KEYS`: `[{"name":"jan","role":"user","sha256":"…"}]`, a JSON list in the
-  settings. Several keys share one list: `[{…},{…}]`.
+- Its entry: for a key created in the playground the service stores it itself (in Valkey). For the
+  console way it is an entry of `API_KEYS`: `[{"name":"jan","role":"user","sha256":"…"}]`, a JSON
+  list in the settings. Several keys share one list: `[{…},{…}]`.
 
 The role is `user` or `admin`: an admin may also switch the site rules off (and with it use
 maximum extraction), use XPath selectors and the `evaluate` action, and read every job.
 [API keys](usage.md#api-keys) in the usage guide describes the roles and the error answers.
+
+### First admin key
+
+On a fresh Docker Compose or Hostinger install nobody has a key yet, except the one `init`
+generated. Open `https://<DOMAIN>/ui` (or `http://<server>:8080/ui`): while no admin key was
+created there, the page shows "Create the first admin key" instead of the login box.
+
+1. Enter a name (letters, digits, `.`, `_` and `-`; for example your first name) and create the key.
+2. The key is shown once. Copy it into a password manager: whoever holds it manages the service.
+3. Press "Log in now". The page closes for good: it never offers the setup again.
+
+Already have an admin key (the one from the `init` log, or one created earlier)? Open "Already have
+a key? Log in" below the setup form and log in there. The first login with any admin key closes the
+setup for good as well, also over REST or MCP.
+
+When the setup is open:
+
+- It is open for `SETUP_WINDOW_MINUTES` (default 60) after each start of the service. After that
+  `/ui` shows the login box and a hint. To reopen it, deploy or restart the service again, as long
+  as the setup was never completed; or log in with the admin key from the `init` log
+  (`--show-admin-key`).
+- `SETUP_CODE` (optional) protects the hour: set any phrase of your own of at least 12 characters
+  in `.env` (or the panel's variables), nothing to generate, and the setup asks for it too. More
+  After 10 wrong codes in one hour the setup refuses every further attempt, even the right code,
+  until the next full hour.
+- If Valkey's data is lost (for example `docker compose down -v`), the setup opens again after
+  the next start: the keys created in the playground are gone too. The key from the `init` log
+  survives in the volume `secrets`.
+- `SETUP_ENABLED=false` switches the setup off. The Helm chart ships it off.
+
+### Create and revoke keys in the playground
+
+An admin sees the tab "Access" in the playground (`/ui`):
+
+- Create a key: a name, the role (`user` or `admin`) and optionally a rate limit (calls per
+  minute; empty is the service's default). The key is shown once, with a button to copy it and a
+  ready sentence to hand over ("Open … and log in with this key: …").
+- The list: every key. Keys from `API_KEYS` are marked and read-only (change them in the
+  settings). Keys created here show when they were created and last used, and a "Revoke" button.
+- Revoking takes effect at once on the instance you use and within `API_KEYS_REFRESH_SECONDS`
+  (default 5) on the others. If you revoke the key you are logged in with, you are logged out; if
+  it was your only admin key, only the key from the `init` log remains.
+- A revoked key's name cannot be given to a new key for `JOB_TTL_SECONDS` (default a day): jobs
+  belong to the key's name, and a new key of that name could read the old key's jobs.
+- A key created here whose name also exists in `API_KEYS` is marked "Not in use": the configured
+  key wins. Revoking the managed one leaves the configured key working.
+
+`API_KEYS_MANAGED_ENABLED=false` hides the tab and the API: only keys from `API_KEYS` count then.
+The same works over REST for scripts: `GET`, `POST` and `DELETE /v1/admin/keys`, see
+[API keys](usage.md#api-keys) in the usage guide.
 
 ### Show the generated admin key
 

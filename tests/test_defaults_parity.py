@@ -32,6 +32,9 @@ INTENTIONAL_DIFFERENCES: dict[str, str] = {
     # Unblock mode is on in docker compose (Jan, 2026-11-09, package 20); it still applies only to
     # an admin's `compliance: ignore`. Helm keeps `workers.browser.unblock` off.
     "BROWSER_UNBLOCK_ENABLED": ".env.example: compose allows unblock mode for admins",
+    # Helm installs bring their admin key in API_KEYS: the chart keeps the first-admin setup
+    # at /ui off (package 27); docker compose and a bare process have it on.
+    "SETUP_ENABLED": "Helm: the first-admin setup is off, keys come from API_KEYS",
     # Deployment-specific values with no useful code default.
     "API_KEYS": "secret: a placeholder key list in .env.example",
     "ASR_EXTERNAL_BASE_URL": "operator's endpoint, unset in the code",

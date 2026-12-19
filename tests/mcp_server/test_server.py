@@ -455,3 +455,71 @@ def test_envelope_result_of_answers() -> None:
         "retryable": True,
         "details": None,
     }
+
+
+async def seed(valkey: FakeAsyncRedis, key: str, mapping: dict[str, str]) -> None:
+    await valkey.hset(key, mapping=mapping)  # type: ignore[arg-type]
+
+
+def test_mcp_gate_accepts_managed_key() -> None:
+    import asyncio
+
+    from text_extraction.managed_keys import KEYS_HASH
+
+    raw = "managed-mcp-key-0123456789-raw-secret"
+    valkey = FakeAsyncRedis(decode_responses=True)
+    entry = {
+        "role": "user",
+        "sha256": hashlib.sha256(raw.encode()).hexdigest(),
+        "rate_limit_per_minute": None,
+        "created_at": "2026-12-18T10:00:00+00:00",
+        "created_by": "ops",
+    }
+    asyncio.run(seed(valkey, KEYS_HASH, {"bob": json.dumps(entry)}))
+    app = create_public_app(make_settings(), valkey, CollectorRegistry())
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        envelope = envelope_of(
+            call_tool(client, "service_info", headers={"Authorization": f"Bearer {raw}"})
+        )
+        refused = post(client, "tools/list", None, headers={"Authorization": "Bearer nope"})
+
+    assert envelope["data"]["principal"] == "bob"
+    assert refused.status_code == 401
+
+
+def test_mcp_admin_call_closes_the_first_admin_setup() -> None:
+    """An admin's first authentication at the gate closes the setup, as on REST; a user's does
+    not (package 27)."""
+    import time
+
+    from fakeredis import FakeRedis, FakeServer
+
+    from text_extraction.managed_keys import SETUP_DONE
+
+    admin_key = "admin-mcp-key-0123456789-raw-secret"
+    keys = [
+        {"name": "alice", "role": "user", "sha256": hashlib.sha256(USER_KEY.encode()).hexdigest()},
+        {"name": "root", "role": "admin", "sha256": hashlib.sha256(admin_key.encode()).hexdigest()},
+    ]
+    server = FakeServer()
+    valkey = FakeRedis(server=server, decode_responses=True)
+    app = create_public_app(
+        make_settings(api_keys=keys, setup_enabled=True),
+        FakeAsyncRedis(server=server),
+        CollectorRegistry(),
+    )
+
+    def done_soon() -> bool:
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if valkey.exists(SETUP_DONE):
+                return True
+            time.sleep(0.02)
+        return False
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        rpc(client, "tools/list", headers=AUTH)
+        assert not done_soon()
+        rpc(client, "tools/list", headers={"Authorization": f"Bearer {admin_key}"})
+        assert done_soon()

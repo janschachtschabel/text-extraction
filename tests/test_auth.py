@@ -7,6 +7,7 @@ import pytest
 import structlog
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
+from prometheus_client import CollectorRegistry
 from structlog.testing import capture_logs
 
 from text_extraction.auth import Principal, require_role
@@ -284,3 +285,230 @@ def test_key_not_in_logs(client: TestClient, capsys: pytest.CaptureFixture[str])
         assert secret not in repr(bad.headers)
     # The digest is not a key, but it is just as pointless in a log line.
     assert sha256_hex(USER_KEY) not in output
+
+
+# --- managed keys (package 27, task 2) ---------------------------------------------------------
+
+MANAGED_KEY = "managed-key-0123456789-raw-secret"
+
+
+def managed_entry(sha256: str, role: str = "user") -> str:
+    return json.dumps(
+        {
+            "role": role,
+            "sha256": sha256,
+            "rate_limit_per_minute": 7,
+            "created_at": "2026-12-18T10:00:00+00:00",
+            "created_by": "ops",
+        }
+    )
+
+
+async def seed(valkey: Any, key: str, mapping: dict[str, str]) -> None:
+    await valkey.hset(key, mapping=mapping)
+
+
+async def seeded_store(settings: Settings, entries: dict[str, str]) -> Any:
+    from fakeredis import FakeAsyncRedis
+
+    from text_extraction.managed_keys import KEYS_HASH, ManagedKeyStore
+
+    valkey = FakeAsyncRedis(decode_responses=True)
+    if entries:
+        await valkey.hset(KEYS_HASH, mapping=entries)  # type: ignore[arg-type]
+    store = ManagedKeyStore(valkey, settings)
+    await store.refresh()
+    return valkey, store
+
+
+def test_managed_key_authenticates_with_its_role() -> None:
+    import asyncio
+
+    settings = make_settings()
+    _, store = asyncio.run(
+        seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY), "admin")})
+    )
+    app = build_app(settings)
+    app.state.managed_keys = store
+
+    with TestClient(app) as client:
+        response = client.get("/admin", headers=bearer(MANAGED_KEY))
+
+    assert response.status_code == 200
+    assert response.json() == {"name": "bob", "role": "admin"}
+
+
+def test_managed_key_carries_its_rate_limit() -> None:
+    import asyncio
+
+    from text_extraction.auth import principal_for
+
+    settings = make_settings()
+    _, store = asyncio.run(seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY))}))
+
+    principal = principal_for(settings, f"Bearer {MANAGED_KEY}", store.current())
+
+    assert principal == Principal("bob", "user", 7)
+    with pytest.raises(Exception, match="valid API key"):
+        principal_for(settings, f"Bearer {MANAGED_KEY}")
+
+
+def test_configured_key_wins_on_same_hash() -> None:
+    import asyncio
+
+    from text_extraction.auth import principal_for
+
+    settings = make_settings()
+    # A managed key with another name but the hash of the configured admin key.
+    _, store = asyncio.run(seeded_store(settings, {"bob": managed_entry(sha256_hex(ADMIN_KEY))}))
+
+    principal = principal_for(settings, f"Bearer {ADMIN_KEY}", store.current())
+
+    assert principal.name == "ops"
+    assert principal.role == "admin"
+
+
+def test_revoked_managed_key_is_refused_after_refresh() -> None:
+    import asyncio
+
+    settings = make_settings()
+    _valkey, store = asyncio.run(
+        seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY))})
+    )
+    app = build_app(settings)
+    app.state.managed_keys = store
+
+    with TestClient(app) as client:
+        assert client.get("/user", headers=bearer(MANAGED_KEY)).status_code == 200
+        assert asyncio.run(store.revoke("bob")) is True
+        response = client.get("/user", headers=bearer(MANAGED_KEY))
+
+    assert_failed_envelope(response, 401, "unauthorized")
+
+
+def test_managed_use_schedules_a_touch_and_configured_use_does_not() -> None:
+    import asyncio
+
+    settings = make_settings()
+    touched: list[str] = []
+
+    class Spy:
+        def __init__(self, store: Any) -> None:
+            self._store = store
+
+        def current(self) -> Any:
+            return self._store.current()
+
+        async def touch(self, name: str) -> None:
+            touched.append(name)
+
+    _, store = asyncio.run(seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY))}))
+    app = build_app(settings)
+    app.state.managed_keys = Spy(store)
+
+    with TestClient(app) as client:
+        assert client.get("/user", headers=bearer(USER_KEY)).status_code == 200
+        assert client.get("/user", headers=bearer(MANAGED_KEY)).status_code == 200
+
+    assert touched == ["bob"]
+
+
+def test_disabled_store_ignores_valkey_keys() -> None:
+    import asyncio
+
+    from text_extraction.app import create_public_app
+
+    settings = Settings(
+        auth_mode="api_key",
+        api_keys_managed_enabled=False,
+        api_keys=[{"name": "alice", "role": "user", "sha256": sha256_hex(USER_KEY)}],  # type: ignore[list-item]
+    )
+    valkey, _ = asyncio.run(seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY))}))
+    app = create_public_app(settings, valkey, CollectorRegistry())
+
+    assert app.state.managed_keys is None
+    with TestClient(app) as client:
+        response = client.get("/v1/jobs/none", headers=bearer(MANAGED_KEY))
+
+    assert response.status_code == 401
+
+
+def test_app_starts_the_store_and_reads_keys_at_startup() -> None:
+    import asyncio
+
+    from fakeredis import FakeAsyncRedis
+
+    from text_extraction.app import create_public_app
+    from text_extraction.managed_keys import KEYS_HASH, ManagedKeyStore
+
+    settings = make_settings()
+    valkey = FakeAsyncRedis(decode_responses=True)
+    asyncio.run(seed(valkey, KEYS_HASH, {"bob": managed_entry(sha256_hex(MANAGED_KEY))}))
+    app = create_public_app(settings, valkey, CollectorRegistry())
+
+    assert isinstance(app.state.managed_keys, ManagedKeyStore)
+    with TestClient(app):
+        assert [key.name for key in app.state.managed_keys.current()] == ["bob"]
+
+
+# --- the first admin authentication closes the first-admin setup (package 27, I2) --------------
+
+
+class SetupSpy:
+    """A store that records `close_setup` calls (and touches nothing)."""
+
+    def __init__(self, store: Any = None, closed_here: bool = False) -> None:
+        self._store = store
+        self.closed: list[str] = []
+        self.setup_closed_here = closed_here
+
+    def current(self) -> Any:
+        return self._store.current() if self._store is not None else ()
+
+    async def touch(self, name: str) -> None:
+        pass
+
+    async def close_setup(self) -> None:
+        self.closed.append("closed")
+
+
+def test_admin_use_closes_the_setup_and_user_use_does_not() -> None:
+    import asyncio
+
+    settings = make_settings()
+    _, store = asyncio.run(
+        seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY), "admin")})
+    )
+    spy = SetupSpy(store)
+    app = build_app(settings)
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/user", headers=bearer(USER_KEY)).status_code == 200
+        assert spy.closed == []
+        assert client.get("/user", headers=bearer(ADMIN_KEY)).status_code == 200  # configured
+        assert client.get("/admin", headers=bearer(MANAGED_KEY)).status_code == 200  # managed
+
+    assert spy.closed == ["closed", "closed"]
+
+
+def test_no_close_once_this_pod_closed_the_setup() -> None:
+    spy = SetupSpy(closed_here=True)
+    app = build_app(make_settings())
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/admin", headers=bearer(ADMIN_KEY)).status_code == 200
+
+    assert spy.closed == []
+
+
+def test_auth_none_never_closes_the_setup() -> None:
+    spy = SetupSpy()
+    app = build_app(make_settings("none"))
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/admin").status_code == 200
+
+    assert spy.closed == []

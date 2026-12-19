@@ -41,7 +41,7 @@ from tests.mcp_server.test_done_when import (
     serving,
 )
 from text_extraction.jobs import JobStore
-from text_extraction.ui import answers, job_views, routes
+from text_extraction.ui import answers, job_views, keys_views, routes
 from text_extraction.ui.forms import ACCESS_FIELD, OPERATIONS
 from text_extraction.ui.forward import Forwarded
 from text_extraction.ui.forward import forward as real_forward
@@ -59,6 +59,7 @@ SINGLE_DRIVEN: Final = frozenset(
 )
 JOBS_DRIVEN: Final = frozenset({"batch", "site-structure", "job", "artifact", "cancel"})
 SEARCH_DRIVEN: Final = frozenset({"search", "batch"})
+KEYS_DRIVEN: Final = frozenset({"keys", "keys-list", "keys-revoke"})
 
 
 @dataclass(frozen=True)
@@ -86,7 +87,7 @@ def forwarded(monkeypatch: pytest.MonkeyPatch) -> list[Call]:
         )
         return answer
 
-    for module in (answers, job_views, routes):
+    for module in (answers, job_views, keys_views, routes):
         monkeypatch.setattr(module, "forward", recording)
     return calls
 
@@ -254,7 +255,7 @@ def test_operations_cover_every_rest_route() -> None:
     """The two tests below together drive every entry of ``OPERATIONS``: each proves that it
     drove its set (from the calls it forwarded), so an entry added to ``OPERATIONS`` fails here
     until a test drives it."""
-    assert set(OPERATIONS) == SINGLE_DRIVEN | JOBS_DRIVEN | SEARCH_DRIVEN
+    assert set(OPERATIONS) == SINGLE_DRIVEN | JOBS_DRIVEN | SEARCH_DRIVEN | KEYS_DRIVEN
 
 
 def test_driven_tells_login_from_info() -> None:
@@ -522,6 +523,19 @@ def test_batches_site_tree_and_cancel(
     assert (status, envelope["error"]["code"]) == ("HTTP 404", "not_found")
 
     assert driven(forwarded) >= JOBS_DRIVEN
+
+
+def test_access_tab_keys(live: Live, lang: Language, forwarded: list[Call]) -> None:
+    """An admin creates, lists and revokes a managed key through the Access tab's views; each
+    forwards its ``/v1/admin/keys`` call."""
+    with client_of(live, lang, ADMIN_HEADERS) as admin:
+        created = post(admin, "keys", name="bob", role="user")
+        assert "bob" in created.text_content()
+        post(admin, "keys/list")
+        post(admin, "keys/revoke", name="bob")
+    statuses = {c.method: c.status for c in forwarded if "/v1/admin/keys" in c.path}
+    assert statuses == {"POST": 201, "GET": 200, "DELETE": 200}
+    assert driven(forwarded) >= KEYS_DRIVEN
 
 
 @pytest.fixture

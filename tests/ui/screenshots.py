@@ -104,6 +104,7 @@ def _settings() -> Settings:
         rate_limit_per_minute=10_000,
         fetch_allow_private_networks=True,
         outbound_min_delay_ms=0,
+        setup_enabled=False,  # the login box, not the first-admin setup's box
         api_keys=[
             ApiKey(
                 name="admin", role="admin", sha256=hashlib.sha256(ADMIN_KEY.encode()).hexdigest()

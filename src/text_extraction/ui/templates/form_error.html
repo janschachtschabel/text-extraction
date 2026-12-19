@@ -1,5 +1,6 @@
 {#- A form that cannot be sent (ruling P12-S8): with ``error_for`` (the id of the field at fault)
-ui.js ties the message to the field and moves focus there. -#}
+ui.js ties the message to the field and moves focus there. ``detail`` and ``detail_lines``: the
+API's own English text of a refused form (the Access tab's 409 and 422). -#}
 <div class="error" role="alert"{% if error_for %} id="{{ error_for }}-error" data-error-for="{{ error_for }}"{% endif %}>
   <p>{{ t(message) }}</p>
   {% if problems %}
@@ -8,4 +9,5 @@ ui.js ties the message to the field and moves focus there. -#}
   </ul>
   {% if more_problems %}<p class="hint">{{ tn("batch.more_problems", more_problems) }}</p>{% endif %}
   {% endif %}
+  {% include "api_detail.html" %}
 </div>

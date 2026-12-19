@@ -185,7 +185,9 @@ def _error_of(envelope: Mapping[str, Any]) -> ErrorInfo | None:
         return None
 
 
-def _details(error: Mapping[str, Any]) -> list[str]:
+def error_details(error: Mapping[str, Any]) -> list[str]:
+    """The lines of an error's ``details``: ``<loc>: <msg>`` of a 422, ``<source>: <reason>`` of a
+    source that did not answer."""
     lines: list[str] = []
     for detail in error.get("details") or []:
         if not isinstance(detail, Mapping):
@@ -403,7 +405,7 @@ def result_context(
             if isinstance(error, Mapping)
             else None
         ),
-        "details": _details(error) if isinstance(error, Mapping) else [],
+        "details": error_details(error) if isinstance(error, Mapping) else [],
         "error_for": (
             rest_error_control(op, error.get("details"), form or {})
             if http_status == UNPROCESSABLE and isinstance(error, Mapping)

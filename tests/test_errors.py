@@ -158,7 +158,7 @@ def test_error_codes_match_architecture() -> None:
     api_only = _documented_codes("Codes of the API's own 4xx answers")
 
     assert outcomes, "the outcome list was not found"
-    assert api_only == {"invalid_request", "unauthorized", "forbidden", "not_found"}
+    assert api_only == {"invalid_request", "unauthorized", "forbidden", "not_found", "conflict"}
     assert not outcomes & api_only
     assert outcomes | api_only == {code.value for code in ErrorCode}
 

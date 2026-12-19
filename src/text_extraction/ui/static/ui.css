@@ -341,7 +341,9 @@ button.secondary:disabled {
 form.op > button[type="submit"],
 .tree-actions > button[type="submit"],
 .search-actions > button[type="submit"],
-#login-form button[type="submit"] {
+#login-form button[type="submit"],
+#setup-form button[type="submit"],
+.setup button.setup-login {
   width: 100%;
   min-height: 48px;
   font-weight: 700;
@@ -1799,4 +1801,170 @@ dl.facts.counts {
     clip: auto;
     clip-path: none;
   }
+}
+
+/* The Access tab (package 27): the list of keys below the form, each key a small card; the new
+   key's box in the result with the key in a monospace field and the "shown only once" warning. */
+.keys-section {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.keys-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.keys-head > h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.keys-list {
+  margin-top: 12px;
+}
+
+.keys-list:focus-visible {
+  outline-offset: 4px;
+}
+
+.key-entries {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.key-entry {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-field);
+  background: var(--paper);
+}
+
+.key-entry-shadowed {
+  border-color: var(--warn);
+  background: var(--warn-wash);
+}
+
+.key-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  align-items: center;
+}
+
+.key-head > .key-name {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.key-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 2px 12px;
+  margin: 10px 0 0;
+  font-size: 14px;
+}
+
+.key-facts > div {
+  display: contents;
+}
+
+.key-facts dt {
+  color: var(--muted);
+}
+
+.key-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.key-entry .key-shadowed {
+  color: var(--warn);
+  font-weight: 600;
+}
+
+.key-revoke > button.danger {
+  margin-top: 10px;
+  border-color: var(--error);
+  color: var(--error);
+}
+
+.key-revoke > button.danger:hover:not(:disabled) {
+  border-color: var(--error);
+  background: var(--error-wash);
+  color: var(--error);
+}
+
+.key-box > h3 {
+  margin-top: 0;
+}
+
+/* The first-admin setup (package 27): its box takes the login box's place; the hint that its
+   time is over stands above the login form. */
+.setup .error {
+  margin: 0.75rem 0 0;
+}
+
+.setup .toolbar {
+  margin: 0.75rem 0;
+}
+
+/* The login folded below the setup form: an admin who has a key logs in here. */
+.setup details.setup-login {
+  margin: 1.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.setup details.setup-login > summary {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.login .setup-expired {
+  margin: 0 0 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-field);
+  background: var(--warn-wash);
+  color: var(--warn);
+}
+
+.key-box .key-once {
+  margin: 0 0 12px;
+  padding: 0.5rem 0.75rem;
+  border-left: 3px solid var(--warn);
+  border-radius: var(--radius-field);
+  background: var(--warn-wash);
+  color: var(--warn);
+  font-weight: 700;
+}
+
+.key-box input.key-value {
+  font-family: var(--font-code);
+  font-size: 14px;
+}
+
+.key-box .key-handover {
+  margin: 12px 0;
+  font-family: var(--font-code);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.key-box .toolbar {
+  justify-content: flex-start;
+}
+
+.key-box dl.facts {
+  margin: 16px 0 8px;
 }

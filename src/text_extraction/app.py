@@ -1,7 +1,7 @@
 """The public API app (port 8080)."""
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable
+from collections.abc import AsyncIterator, Awaitable, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Annotated, Any
 
@@ -19,7 +19,7 @@ from starlette.routing import Route
 
 from text_extraction import __version__
 from text_extraction.asr_dispatch import AsrDispatcher, asr_queue
-from text_extraction.auth import Principal, require_role
+from text_extraction.auth import Principal, close_setup_after, require_role
 from text_extraction.body_limit import BodyLimitMiddleware
 from text_extraction.browser_dispatch import BrowserDispatcher
 from text_extraction.conversion_pool import ConversionPool
@@ -38,7 +38,9 @@ from text_extraction.info import InfoData, service_info
 from text_extraction.jobs import JobStore
 from text_extraction.jobs_api import batch_body_limit
 from text_extraction.jobs_api import router as jobs_router
+from text_extraction.keys_api import router as keys_router
 from text_extraction.llm_dispatch import LlmDispatcher, llm_queue
+from text_extraction.managed_keys import ManagedKeyStore
 from text_extraction.mcp_server.gate import McpGate
 from text_extraction.mcp_server.server import PATH as MCP_PATH
 from text_extraction.mcp_server.server import McpMount, build_mcp, mcp_body_limit
@@ -57,7 +59,7 @@ from text_extraction.scheduler import FairQueue
 from text_extraction.screenshot_api import router as screenshot_router
 from text_extraction.search_api import create_search_client
 from text_extraction.search_api import router as search_router
-from text_extraction.settings import Settings, llm_available
+from text_extraction.settings import ApiKey, Settings, llm_available
 from text_extraction.site.store import SiteStore
 from text_extraction.site_api import router as site_router
 from text_extraction.structured.selector_pool import SelectorRunner, create_selector_runner
@@ -139,6 +141,16 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     if app.state.settings.jobs_enabled:
         gauges.start()
     mcp: McpMount | None = app.state.mcp
+    keys: ManagedKeyStore | None = app.state.managed_keys
+    keys_stop = asyncio.Event()
+    keys_task: asyncio.Task[None] | None = None
+    if keys is not None:
+        await keys.refresh()  # keys are valid from the first request; errors are swallowed
+        try:
+            await keys.mark_started()  # (re)opens the first-admin setup's window
+        except Exception as error:  # Valkey down: the setup stays shut until the next start
+            _log.warning("setup_start_not_marked", error=type(error).__name__)
+        keys_task = asyncio.create_task(keys.run(keys_stop))
     try:
         # The MCP session manager stops first, so no tool call starts while the rest shuts down.
         async with AsyncExitStack() as stack:
@@ -146,6 +158,9 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
                 await stack.enter_async_context(mcp.lifespan())
             yield
     finally:
+        keys_stop.set()
+        if keys_task is not None:
+            await keys_task
         try:
             await _finish_background(app)
         finally:
@@ -181,7 +196,15 @@ def _add_mcp(app: FastAPI, settings: Settings, registry: CollectorRegistry) -> M
     out of the OpenAPI spec. ``/mcp/`` is 404 rather than a redirect. ``GET /mcp`` reaches the
     stateless MCP app, which answers 405 (it has no stream)."""
     mount = build_mcp(app.state, settings, registry)
-    gate = McpGate(mount.app, settings)
+
+    def managed() -> Sequence[ApiKey]:
+        store: ManagedKeyStore | None = getattr(app.state, "managed_keys", None)
+        return store.current() if store is not None else ()
+
+    def authenticated(principal: Principal) -> None:
+        close_setup_after(settings, getattr(app.state, "managed_keys", None), principal)
+
+    gate = McpGate(mount.app, settings, managed, authenticated)
     app.router.routes.append(
         Route(MCP_PATH, gate, methods=["GET", "POST", "DELETE"], include_in_schema=False)
     )
@@ -315,6 +338,12 @@ def create_public_app(
         media_fetcher=app.state.media_fetcher,
         selector_runner=app.state.selector_runner,
     )
+    # Keys admins create at runtime; the lifespan loads and refreshes them. Only with API keys.
+    app.state.managed_keys = (
+        ManagedKeyStore(valkey, settings)
+        if settings.api_keys_managed_enabled and settings.auth_mode == "api_key"
+        else None
+    )
     app.state.job_store = JobStore(valkey, settings)
     app.state.job_queue = FairQueue(valkey, settings)
     app.state.site_store = SiteStore(valkey, app.state.job_store, settings)
@@ -372,6 +401,8 @@ def create_public_app(
     app.include_router(jobs_router)
     app.include_router(site_router)
     app.include_router(search_router)
+    if app.state.managed_keys is not None:
+        app.include_router(keys_router)
 
     @app.get("/v1/info", dependencies=[Depends(rate_limited)])
     async def info(

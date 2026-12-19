@@ -1,7 +1,8 @@
 """The UI's routes (rulings P10-S12 to P10-S20): the page ``GET /ui``, the login
 ``POST /ui/run/login``, the single operations ``POST /ui/run/<op>`` (each forwards one REST
 call and shows its answer), the previews ``POST /ui/run/images``, the job views
-(``job_views.py``) and the guard of every ``/ui/run`` route. None is in the OpenAPI spec."""
+(``job_views.py``), the Access tab (``keys_views.py``), the first-admin setup
+(``setup_views.py``) and the guard of every ``/ui/run`` route. None is in the OpenAPI spec."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
@@ -58,6 +59,7 @@ from text_extraction.ui.i18n import (
     run_language,
 )
 from text_extraction.ui.job_views import add_job_routes
+from text_extraction.ui.keys_views import add_key_routes, managed_keys_offered
 from text_extraction.ui.previews import FAILED, SHOWN, SKIP_REASONS, load_previews
 from text_extraction.ui.results import curl_line, render_result
 from text_extraction.ui.security import (
@@ -67,6 +69,7 @@ from text_extraction.ui.security import (
     require_htmx,
     ui_principal,
 )
+from text_extraction.ui.setup_views import add_setup_routes, page_setup_context
 from text_extraction.ui.templating import request_language, templates
 from text_extraction.ui.timeline import RequestedMode
 from text_extraction.vision.fetch import ImageFetcher
@@ -133,12 +136,19 @@ SEARCH_TAB: Final = Tab(
 )
 
 
-def shown_tabs(features: FeatureOffer) -> tuple[Tab, ...]:
+# The "Access" tab (package 27): shown last, only to an admin key while the service has the
+# managed-key routes (`managed_keys_offered`).
+ACCESS_TAB: Final = Tab(
+    "access", "tab.access", "help.access.intro", "forms/keys.html", "installation"
+)
+
+
+def shown_tabs(features: FeatureOffer, *, keys: bool = False) -> tuple[Tab, ...]:
     """The tabs a caller sees: ``TABS``, with the Search tab before Info while its key can search
-    (``features.search``)."""
-    if not features.search:
-        return TABS
-    return (*TABS[:-1], SEARCH_TAB, TABS[-1])
+    (``features.search``) and the Access tab after Info with ``keys`` (an admin key while the
+    service has managed keys)."""
+    tabs = TABS if not features.search else (*TABS[:-1], SEARCH_TAB, TABS[-1])
+    return (*tabs, ACCESS_TAB) if keys else tabs
 
 
 NO_FILE: Final = Message("form.no_file")
@@ -153,7 +163,8 @@ def _app_context(settings: Settings, name: str, role: str) -> dict[str, Any]:
         "role": role,
         "auth_none": settings.auth_mode == "none",
         "banner": BANNER,
-        "tabs": shown_tabs(features),
+        "tabs": shown_tabs(features, keys=role == "admin" and managed_keys_offered(settings)),
+        "rate_limit_default": settings.rate_limit_per_minute,
         "help_url": partial(help_url, settings),
         "access": access_offer(role, settings),
         "browser_enabled": settings.browser_enabled,
@@ -333,10 +344,12 @@ def create_ui_router(settings: Settings) -> APIRouter:
 
     @router.get(PREFIX, dependencies=[Depends(_language_dependency(page_language, settings))])
     async def page(request: Request) -> Response:
-        """Under ``AUTH_MODE=api_key`` the login box only; under ``none`` the application, under
-        the banner."""
+        """Under ``AUTH_MODE=api_key`` the login box only (the first-admin setup's box in its
+        place while the setup is open); under ``none`` the application, under the banner."""
         context: dict[str, Any] = {"login": settings.auth_mode == "api_key"}
-        if not context["login"]:
+        if context["login"]:
+            context.update(await page_setup_context(request, settings))
+        else:
             anonymous = principal_for(settings, None)
             context.update(_app_context(settings, anonymous.name, anonymous.role))
         return templates.TemplateResponse(request, "index.html", context)
@@ -381,6 +394,8 @@ def create_ui_router(settings: Settings) -> APIRouter:
         return await _preview_view(request, settings)
 
     add_job_routes(run, settings)
+    add_key_routes(run, settings)
+    add_setup_routes(run, settings)
 
     router.include_router(run)
     return router

@@ -11,9 +11,10 @@ Schlüssel in der Shell-Variable `KEY`.
 
 ## API-Schlüssel
 
-Jede Anfrage sendet einen API-Schlüssel des Dienstes als `Authorization: Bearer <key>`. Der
-Betreiber listet die Schlüssel in `API_KEYS` (oder `API_KEYS_FILE`), jeden mit einem Namen, einer
-Rolle und dem SHA-256 des Schlüssels, nie dem Schlüssel selbst. Ein Befehl gibt einen neuen
+Jede Anfrage sendet einen API-Schlüssel des Dienstes als `Authorization: Bearer <key>`. Ein Admin
+erstellt Schlüssel im Reiter „Zugänge“ der Spielwiese (oder über `/v1/admin/keys`, unten); der
+Betreiber kann sie auch in `API_KEYS` (oder `API_KEYS_FILE`) listen, jeden mit einem Namen, einer
+Rolle und dem SHA-256 des Schlüssels, nie dem Schlüssel selbst. Dafür gibt ein Befehl einen neuen
 Schlüssel mit seinem Eintrag zum Einfügen aus;
 [API-Schlüssel: anzeigen, erzeugen, eintragen](installation.md#api-schlüssel-anzeigen-erzeugen-eintragen) zeigt, wohin der Eintrag
 gehört:
@@ -46,6 +47,34 @@ Sie das nur auf Ihrem eigenen Rechner.
 Ihre eigenen Schlüssel für einen LLM- oder Spracherkennungs-Endpunkt gehören in die Header
 `X-LLM-Api-Key` und `X-ASR-Api-Key`. Diese Header haben Vorrang vor `LLM_API_KEY` und
 `ASR_EXTERNAL_API_KEY` des Betreibers und werden nie mit einem Ergebnis gespeichert.
+
+### Schlüssel über die API verwalten
+
+Admins verwalten Schlüssel ohne Konsole (der Reiter „Zugänge“ der Spielwiese nutzt dieselben
+Funktionen). Jede Antwort ist der Ergebnis-Umschlag mit `Cache-Control: no-store`; ein
+User-Schlüssel bekommt 403 `forbidden`. Ein MCP-Tool dafür gibt es absichtlich nicht: Ein Agent
+soll keine Schlüssel erstellen.
+
+| Route | Was sie tut |
+| --- | --- |
+| `GET /v1/admin/keys` | Listet die Schlüssel: `name`, `role`, `source` (`config` für `API_KEYS`, `managed` für erstellte), `rate_limit_per_minute`, `created_at`, `created_by`, `last_used_at` und `shadowed` (ein verwalteter Schlüssel, dessen Name auch in `API_KEYS` steht und der deshalb nicht funktioniert). Nie ein Hash oder ein Schlüssel. |
+| `POST /v1/admin/keys` | Erstellt einen Schlüssel aus `name` (Buchstaben, Ziffern, `.`, `_`, `-`, höchstens 64; nicht `admin`, kein Name aus `API_KEYS`), `role` (`user` als Standard, oder `admin`) und `rate_limit_per_minute` (wahlweise). Antwortet 201 mit den Feldern des Schlüssels und `key`: dem Klartext-Schlüssel, der nur in dieser Antwort steht. |
+| `DELETE /v1/admin/keys/{name}` | Widerruft einen erstellten Schlüssel: `data` ist `{name, revoked: true}`. |
+
+Ein neuer oder widerrufener Schlüssel gilt sofort auf der Instanz, die geantwortet hat, und
+innerhalb von `API_KEYS_REFRESH_SECONDS` (Standard 5) auf den anderen. Fehler: 422
+`invalid_request` bei einem falschen oder reservierten Namen oder beim Namen eines Schlüssels, der
+vor weniger als `JOB_TTL_SECONDS` widerrufen wurde (sein Detail hat `type: name_revoked`: Jobs
+gehören zum Namen des Schlüssels, darum wartet der Name, bis sie ablaufen), 409 `conflict` bei einem vergebenen
+Namen, wenn schon `API_KEYS_MANAGED_MAX` Schlüssel existieren oder wenn Sie einen Schlüssel aus
+`API_KEYS` widerrufen (entfernen Sie ihn dort), 404 `not_found` bei einem unbekannten Namen und
+503 `internal_error` (wiederholbar), solange Valkey nicht erreichbar ist.
+`API_KEYS_MANAGED_ENABLED=false` entfernt die Routen.
+
+```bash
+curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"name":"anna","role":"user"}' http://localhost:8080/v1/admin/keys
+```
 
 ## Das Ergebnis-Envelope
 

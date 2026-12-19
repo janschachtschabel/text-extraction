@@ -6,7 +6,8 @@
  *
  * Keys: the API key and the optional LLM and ASR keys live in this tab's sessionStorage
  * (te.apiKey, te.llmKey, te.asrKey). They are sent only as request headers to /ui/run/, never
- * as a cookie, a form field or part of a URL.
+ * as a cookie, a form field or part of a URL. The first-admin setup's "Log in now"
+ * (data-action=setup-login) stores the key it shows and logs in the same way.
  *
  * Language: the page's language is <html lang>; it goes as X-UI-Language with each request to
  * /ui/run/. The language switch's choice is kept in localStorage (te.lang), never in a cookie;
@@ -26,7 +27,8 @@
  * Copy (P15-R1, P15-S4): a result's "Copy" button (data-action=copy) is rendered hidden and
  * shown only where the clipboard API exists (a secure context); without this script it stays
  * hidden. It writes the text of the result's first pre.content (the source shown) to the
- * clipboard and says in #ui-status whether the browser allowed it.
+ * clipboard, or with data-copy-from the value or text of the element of that id (the Access
+ * tab's new key), and says in #ui-status whether the browser allowed it.
  *
  * Tabs: the WAI-ARIA tabs pattern, with a roving tabindex; the arrow keys, Home and End move the
  * focus and the selection.
@@ -258,6 +260,11 @@
     if (action === "logout") {
       clearKeys();
       window.location.reload();
+    } else if (action === "setup-login") {
+      // The first-admin setup's "Log in now": the new key is stored as the login box stores one.
+      clearKeys();
+      writeKey(KEYS.api, valueOf(button.getAttribute("data-key-from")));
+      login();
     } else if (action === "save-keys") {
       writeKey(KEYS.llm, valueOf("keys-llm"));
       writeKey(KEYS.asr, valueOf("keys-asr"));
@@ -290,18 +297,37 @@
     });
   }
 
+  // The hand-over text of a new key (Access tab) names the address the admin has open: the
+  // server's fallback URL (data-url, from the request: http:// behind a TLS proxy) is replaced
+  // by the browser's own origin, so the shown and the copied text are the same.
+  function fillOrigin() {
+    var line = document.getElementById("apikeys-handover");
+    var fallback = line ? line.getAttribute("data-url") : null;
+    if (fallback) {
+      line.textContent = line.textContent.split(fallback).join(window.location.origin + "/ui");
+      line.removeAttribute("data-url");
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", showCopy);
   document.addEventListener("htmx:load", showCopy);
+  document.addEventListener("htmx:load", fillOrigin);
 
-  // Writes the text shown in the button's result (its first pre.content) to the clipboard.
+  // Writes the text shown in the button's result (its first pre.content), or the value or text
+  // of the element its data-copy-from names, to the clipboard.
   function copyResult(button) {
+    var from = button.getAttribute("data-copy-from");
     var view = button.closest(".result-view");
-    var source = view ? view.querySelector("pre.content") : null;
+    var source = from ? document.getElementById(from) : null;
+    if (!from && view) {
+      source = view.querySelector("pre.content");
+    }
     if (!source || !canCopy()) {
       announceAgain(text("copy-failed"));
       return;
     }
-    navigator.clipboard.writeText(source.textContent).then(
+    var value = source instanceof HTMLInputElement ? source.value : source.textContent;
+    navigator.clipboard.writeText(value).then(
       function () {
         announceAgain(text("copied"));
       },
@@ -1120,8 +1146,10 @@
   // Focus across a swap (ruling R-P12-9). htmx gives the focus back to the element with the
   // focused element's id; when the new content has none, the focus would fall to the page and a
   // keyboard user's next key would start from nowhere. So: after a login the selected tab (the
-  // tab list is where the application starts) or, after a refused key, the key field; after a
-  // swap that removed the focused element of a progress view, the view itself.
+  // tab list is where the application starts) or, after a refused key, the key field (after the
+  // first-admin setup: its new key, or the name field of its box again); after a
+  // swap that removed the focused element, the element its data-refocus names (the Access tab's
+  // list after a revoke) or the progress view it was in.
   var focusedBeforeSwap = null;
 
   document.addEventListener("htmx:beforeSwap", function () {
@@ -1132,7 +1160,9 @@
     var before = focusedBeforeSwap;
     focusedBeforeSwap = null;
     if (root.id === "app") {
+      // The setup's fields come before the login's: the setup box holds the login form folded.
       var start = root.querySelector("[role=tab][aria-selected=true]") ||
+        root.querySelector("#setup-key") || root.querySelector("#setup-name") ||
         root.querySelector("#login-api-key");
       if (start) {
         start.focus();
@@ -1144,7 +1174,9 @@
     if (!lost || (active && active !== document.body)) {
       return;
     }
-    var view = root.closest(".jobs-view") || root.querySelector(".jobs-view");
+    var refocus = before.getAttribute("data-refocus");
+    var view = (refocus && document.getElementById(refocus)) ||
+      root.closest(".jobs-view") || root.querySelector(".jobs-view");
     if (view) {
       view.focus({ preventScroll: true });
     }
@@ -1258,13 +1290,15 @@
     showStatus(event.detail.target, text("network-error"), "");
   });
 
-  // On a reload the stored key logs in again; the login is only a convenience, every request
-  // to /ui/run/ is checked with its key. A page that moves to the stored language logs in there.
+  // On a reload the stored key logs in again, also from the first-admin setup's page (it holds
+  // the login form folded); the login is only a convenience, every request to /ui/run/ is
+  // checked with its key. A page that moves to the stored language logs in there.
   document.addEventListener("DOMContentLoaded", function () {
     if (moveToStoredLanguage()) {
       return;
     }
-    if (document.getElementById("login-form") && readKey(KEYS.api)) {
+    var loginPage = document.getElementById("login-form") || document.getElementById("setup-form");
+    if (loginPage && readKey(KEYS.api)) {
       login();
     }
   });

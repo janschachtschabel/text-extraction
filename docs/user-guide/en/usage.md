@@ -10,9 +10,10 @@ covers files, audio and video, personal data and image descriptions, and the pla
 
 ## API keys
 
-Every request sends an API key of the service as `Authorization: Bearer <key>`. The operator
-lists the keys in `API_KEYS` (or `API_KEYS_FILE`), each with a name, a role and the SHA-256 of the
-key, never the key itself. One command prints a new key with its entry, ready to paste;
+Every request sends an API key of the service as `Authorization: Bearer <key>`. An admin creates
+keys in the playground's "Access" tab (or through `/v1/admin/keys`, below); the operator can also
+list them in `API_KEYS` (or `API_KEYS_FILE`), each with a name, a role and the SHA-256 of the
+key, never the key itself. For that, one command prints a new key with its entry, ready to paste;
 [API keys: show, create, enter](installation.md#api-keys-show-create-enter) shows where the entry
 goes:
 
@@ -42,6 +43,31 @@ machine only.
 Your own keys for an LLM or a speech recognition endpoint go into the headers `X-LLM-Api-Key` and
 `X-ASR-Api-Key`. They win over the operator's `LLM_API_KEY` and `ASR_EXTERNAL_API_KEY` and are
 never stored with a result.
+
+### Manage keys through the API
+
+Admins manage keys without a console (the playground's "Access" tab uses the same functions).
+Every answer is the result envelope with `Cache-Control: no-store`; a user key gets 403 `forbidden`.
+There is no MCP tool for it, on purpose: an agent should not create keys.
+
+| Route | What it does |
+| --- | --- |
+| `GET /v1/admin/keys` | Lists the keys: `name`, `role`, `source` (`config` for `API_KEYS`, `managed` for created ones), `rate_limit_per_minute`, `created_at`, `created_by`, `last_used_at` and `shadowed` (a managed key whose name is also in `API_KEYS` and so does not work). Never a hash or a key. |
+| `POST /v1/admin/keys` | Creates a key from `name` (letters, digits, `.`, `_`, `-`, at most 64; not `admin`, not a name from `API_KEYS`), `role` (`user` default, or `admin`) and `rate_limit_per_minute` (optional). Answers 201 with the key's fields and `key`: the raw key, shown only in this answer. |
+| `DELETE /v1/admin/keys/{name}` | Revokes a created key: `data` is `{name, revoked: true}`. |
+
+A new or revoked key applies at once on the instance that answered and within
+`API_KEYS_REFRESH_SECONDS` (default 5) on the others. Errors: 422 `invalid_request` for a bad or
+reserved name, or for the name of a key revoked less than `JOB_TTL_SECONDS` ago (its detail has
+`type: name_revoked`: jobs belong to the key's name, so the name waits until they expire), 409 `conflict` for a taken name, when `API_KEYS_MANAGED_MAX` keys exist, or when you
+revoke a key of `API_KEYS` (remove it there), 404 `not_found` for an unknown name, and 503
+`internal_error` (retryable) while Valkey is unavailable. `API_KEYS_MANAGED_ENABLED=false` removes
+the routes.
+
+```bash
+curl -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"name":"anna","role":"user"}' http://localhost:8080/v1/admin/keys
+```
 
 ## The result envelope
 
