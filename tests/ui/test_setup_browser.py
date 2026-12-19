@@ -44,7 +44,7 @@ def test_setup_then_log_in_now(setup_ui: str) -> None:
     found: list[str] = []
     with opened(setup_ui) as (page, console):
         expect(page.locator("#setup-form")).to_be_visible()
-        expect(page.locator("#login-form")).to_have_count(0)
+        expect(page.locator("#login-form")).to_be_hidden()  # folded below the setup form
         found += _axe(page, "setup box")
 
         # A wrong code: the error is tied to the code field, which gets the focus.
@@ -83,4 +83,39 @@ def test_setup_then_log_in_now(setup_ui: str) -> None:
         page.wait_for_selector("#app-shell")
         expect(page.locator("#setup-form")).to_have_count(0)
     assert found == []
+    assert console == []
+
+
+def test_an_admin_with_a_key_logs_in_from_the_setup_page(setup_ui: str) -> None:
+    """The setup page holds the login form folded: an admin with the init key logs in there,
+    which closes the setup; a reload with the stored key logs in again (also while the setup is
+    still open in another browser)."""
+    found: list[str] = []
+    with opened(setup_ui) as (page, console):
+        summary = page.locator("#setup-login > summary")
+        expect(summary).to_have_text(translate("en", "setup.have_key"))
+        summary.press("Enter")
+        expect(page.locator("#login-api-key")).to_be_visible()
+        found += _axe(page, "setup box with the login")
+        page.fill("#login-api-key", ROOT_KEY)
+        page.locator("#login-form button[type=submit]").press("Enter")
+        page.wait_for_selector("#app-shell")
+        expect(page.locator("#tab-access")).to_be_visible()
+
+        # The admin's login closed the setup: a fresh tab gets the plain login box.
+        page.evaluate("sessionStorage.clear()")
+        page.reload()
+        expect(page.locator("#login-form")).to_be_visible()
+        expect(page.locator("#setup-form")).to_have_count(0)
+    assert found == []
+    assert console == []
+
+
+def test_a_stored_key_logs_in_on_the_setup_page(setup_ui: str) -> None:
+    with opened(setup_ui) as (page, console):
+        expect(page.locator("#setup-form")).to_be_visible()
+        page.evaluate(f"sessionStorage.setItem('te.apiKey', {ROOT_KEY!r})")
+        page.reload()
+        page.wait_for_selector("#app-shell")
+        expect(page.locator("#tab-access")).to_be_visible()
     assert console == []

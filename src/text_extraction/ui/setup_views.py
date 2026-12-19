@@ -1,5 +1,6 @@
 """The one-time first-admin setup in the playground (package 27): while the setup is open
-(``ManagedKeyStore.setup_state``) ``GET /ui`` shows the setup box in place of the login box, and
+(``ManagedKeyStore.setup_state``) ``GET /ui`` shows the setup box in place of the login box (the
+login form folded below it, for an admin who has a key), and
 ``POST /ui/run/setup`` (behind `require_htmx`, without an API key) creates the first admin key.
 
 The answer shows the raw key once, with a copy button and "Log in now" (ui.js stores the key
@@ -22,6 +23,7 @@ from text_extraction.managed_keys import (
     KeyExistsError,
     KeyLimitError,
     KeyNameError,
+    KeyNameRevokedError,
     ManagedKeyStore,
     SetupClosedError,
     SetupCodeError,
@@ -39,6 +41,7 @@ CLOSED: Final = Message("setup.closed")
 CODE_WRONG: Final = Message("setup.code_wrong")
 TOO_MANY: Final = Message("setup.too_many")
 NAME_INVALID: Final = Message("apikeys.name_invalid")
+NAME_REVOKED: Final = Message("apikeys.name_revoked")
 NAME_TAKEN: Final = Message("setup.name_taken")
 FULL: Final = Message("error.conflict")
 UNAVAILABLE: Final = Message("setup.unavailable")
@@ -66,8 +69,9 @@ def _box_context(store: ManagedKeyStore) -> dict[str, Any]:
 
 async def page_setup_context(request: Request, settings: Settings) -> dict[str, Any]:
     """The setup part of ``GET /ui``'s context: ``setup`` while it is open (the box replaces the
-    login box), ``setup_expired`` while its window has passed (the login box carries the hint),
-    nothing while it is closed or Valkey cannot say (the plain login box)."""
+    login box and holds the login form folded), ``setup_expired`` while its window has passed
+    (the login box carries the hint), nothing while it is closed or Valkey cannot say (the plain
+    login box)."""
     store = _store(request)
     if store is None or not setup_offered(settings):
         return {}
@@ -131,8 +135,11 @@ def add_setup_routes(run: APIRouter, settings: Settings) -> None:
             return _refused(
                 request, store, CODE_WRONG, 403, ErrorCode.FORBIDDEN, field=CODE_FIELD, name=name
             )
-        except KeyNameError:
-            message = NAME_TAKEN if KEY_NAME.fullmatch(name) else NAME_INVALID
+        except KeyNameError as error:
+            if isinstance(error, KeyNameRevokedError):
+                message = NAME_REVOKED
+            else:
+                message = NAME_TAKEN if KEY_NAME.fullmatch(name) else NAME_INVALID
             return _refused(
                 request, store, message, 422, ErrorCode.INVALID_REQUEST, field=NAME_FIELD, name=name
             )

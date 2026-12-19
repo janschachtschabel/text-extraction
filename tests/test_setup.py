@@ -369,3 +369,69 @@ async def test_failure_after_the_write_reopens_setup_and_frees_the_name(
     key, _ = await store.complete_setup("jan", None)
     assert key.role == "admin"
     assert await store.setup_state() == "closed"
+
+
+# --- close_setup: the first admin login closes it (an install whose admin uses the init key) ----
+
+
+@scenario
+async def test_close_setup_closes_an_open_setup_for_good(
+    client: FakeAsyncRedis, clock: Clock
+) -> None:
+    store = store_of(client, clock)
+    await store.mark_started()
+    assert await store.setup_state() == "open"
+    await store.close_setup()
+    assert await store.setup_state() == "closed"
+    clock.now += timedelta(hours=5)
+    await store.mark_started()  # the next restart does not reopen it
+    assert await store.setup_state() == "closed"
+
+
+@scenario
+async def test_close_setup_keeps_an_existing_stamp(client: FakeAsyncRedis, clock: Clock) -> None:
+    store = store_of(client, clock)
+    await client.set(SETUP_DONE, "2026-12-01T00:00:00+00:00")
+    await store.close_setup()
+    assert await client.get(SETUP_DONE) == "2026-12-01T00:00:00+00:00"  # SET NX
+
+
+@scenario
+async def test_close_setup_writes_at_most_once_per_pod(
+    client: FakeAsyncRedis, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = store_of(client, clock)
+    writes: list[str] = []
+    real_set = client.set
+
+    async def counted(name: str, *args: object, **kwargs: object) -> object:
+        writes.append(name)
+        return await real_set(name, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(client, "set", counted)
+    await store.close_setup()
+    await client.delete(SETUP_DONE)
+    await store.close_setup()
+    await store.close_setup()
+    assert writes == [SETUP_DONE]
+    assert await client.exists(SETUP_DONE) == 0  # the flag kept the later calls off Valkey
+
+
+@scenario
+async def test_close_setup_swallows_errors_and_tries_again(
+    client: FakeAsyncRedis, clock: Clock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = store_of(client, clock)
+    real_set = client.set
+
+    async def broken(*args: object, **kwargs: object) -> object:
+        raise ConnectionError("valkey at secret-host:6379 went away")
+
+    monkeypatch.setattr(client, "set", broken)
+    with capture_logs() as logs:
+        await store.close_setup()
+    assert [entry["event"] for entry in logs] == ["setup_close_failed"]
+    assert "secret-host" not in repr(logs)
+    monkeypatch.setattr(client, "set", real_set)
+    await store.close_setup()  # a failed write does not count: the next admin call tries again
+    assert await client.exists(SETUP_DONE) == 1

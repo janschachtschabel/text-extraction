@@ -2,13 +2,16 @@
 
 Hash ``apikeys``: field = key name, value = JSON ``{role, sha256, rate_limit_per_minute,
 created_at, created_by}``. Hash ``apikeys:used``: field = key name, value = ISO time of the last
-use. Only the SHA-256 of a key is stored; the raw key is returned once by ``create`` and never
+use. ``apikeys:revoked:<name>`` marks a name revoked less than ``JOB_TTL_SECONDS`` ago: jobs are
+owned by the key's name, so a new key of that name could read them, and ``create`` refuses it.
+Only the SHA-256 of a key is stored; the raw key is returned once by ``create`` and never
 logged. Each pod keeps a snapshot (``current``) that ``run`` refreshes every
 ``API_KEYS_REFRESH_SECONDS``; keys of ``API_KEYS`` / ``API_KEYS_FILE`` win on a name clash.
 
 The one-time first-admin setup (``SETUP_ENABLED``): ``apikeys:setup-started`` holds the time of
 the last start of an API process (``mark_started``), ``apikeys:setup-done`` the time the setup
-created its admin key (claimed with SET NX, so it happens once), ``apikeys:setup-fail:<hour>``
+created its admin key or an admin first authenticated (``close_setup``; both claim it with SET
+NX, so it happens once), ``apikeys:setup-fail:<hour>``
 the attempts with a wrong ``SETUP_CODE`` in that UTC hour. Neither the code nor the key is
 logged.
 """
@@ -35,6 +38,7 @@ _log = structlog.get_logger(__name__)
 
 KEYS_HASH = "apikeys"
 USED_HASH = "apikeys:used"
+REVOKED_PREFIX = "apikeys:revoked:"
 # The rule of a key name. It starts with a letter or digit and holds no "/", so a name is a safe
 # URL path segment (never "." or "..").
 KEY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
@@ -60,6 +64,11 @@ class KeyNameError(ValueError):
     """The name is malformed or reserved (``admin`` or the name of a configured key)."""
 
 
+class KeyNameRevokedError(KeyNameError):
+    """A key of this name was revoked less than ``JOB_TTL_SECONDS`` ago: its jobs, owned by the
+    name, may still exist, so the name is not given again until they expire."""
+
+
 class KeyExistsError(Exception):
     """A managed key of this name exists."""
 
@@ -77,7 +86,8 @@ class SetupCodeError(Exception):
 
 
 class SetupLimitError(Exception):
-    """More than ``SETUP_MAX_FAILURES`` wrong codes this hour: 429 ``rate_limited``."""
+    """After ``SETUP_MAX_FAILURES`` wrong codes this hour every further attempt, even with the
+    right code, is refused until the next full hour: 429 ``rate_limited``."""
 
 
 @dataclass(frozen=True)
@@ -130,6 +140,8 @@ class ManagedKeyStore:
         self._touched: dict[str, datetime] = {}
         self._lock = asyncio.Lock()
         self._shadowed: frozenset[str] = frozenset()
+        self._revoked_seconds = settings.job_ttl_seconds
+        self._setup_closed = False  # this pod closed the setup (`close_setup`)
         self._setup_enabled = settings.setup_enabled and settings.auth_mode == "api_key"
         self._setup_window = timedelta(minutes=settings.setup_window_minutes)
         code = settings.setup_code
@@ -186,6 +198,8 @@ class ManagedKeyStore:
     ) -> tuple[ManagedKey, str]:
         if not KEY_NAME.fullmatch(name) or name in self._reserved:
             raise KeyNameError("invalid or reserved key name")
+        if await self._client.exists(REVOKED_PREFIX + name):
+            raise KeyNameRevokedError("a key of this name was revoked recently; its jobs may exist")
         if await self._client.hlen(KEYS_HASH) >= self._max:
             raise KeyLimitError(f"at most {self._max} managed keys")
         raw = secrets.token_hex(32)
@@ -212,7 +226,11 @@ class ManagedKeyStore:
         return key, raw
 
     async def revoke(self, name: str) -> bool:
+        """Remove the managed key ``name`` (False when there is none). Its name stays blocked
+        for ``JOB_TTL_SECONDS``, as long as the jobs it owns may live."""
         removed = await self._client.hdel(KEYS_HASH, name)
+        if removed:
+            await self._client.set(REVOKED_PREFIX + name, "1", ex=self._revoked_seconds)
         await self._client.hdel(USED_HASH, name)
         self._touched.pop(name, None)
         await self.refresh()
@@ -228,6 +246,25 @@ class ManagedKeyStore:
             await self._client.hset(USED_HASH, name, now.isoformat())
         except Exception as error:
             _log.debug("managed_key_touch_failed", error=type(error).__name__)
+
+    @property
+    def setup_closed_here(self) -> bool:
+        """Whether this pod has closed the setup already (`close_setup` needs no call then)."""
+        return self._setup_closed
+
+    async def close_setup(self) -> None:
+        """Close the setup for good, as an admin has authenticated: an install whose admin uses
+        a key of ``API_KEYS`` (the init key) needs no setup, and without this each restart would
+        reopen its window. SET NX keeps the time the setup was done; this pod writes at most
+        once (a failed write is logged by its type only and tried again on the next call)."""
+        if self._setup_closed:
+            return
+        self._setup_closed = True
+        try:
+            await self._client.set(SETUP_DONE, self._clock().isoformat(), nx=True)
+        except Exception as error:
+            self._setup_closed = False
+            _log.warning("setup_close_failed", error=type(error).__name__)
 
     @property
     def setup_code_required(self) -> bool:

@@ -449,3 +449,66 @@ def test_app_starts_the_store_and_reads_keys_at_startup() -> None:
     assert isinstance(app.state.managed_keys, ManagedKeyStore)
     with TestClient(app):
         assert [key.name for key in app.state.managed_keys.current()] == ["bob"]
+
+
+# --- the first admin authentication closes the first-admin setup (package 27, I2) --------------
+
+
+class SetupSpy:
+    """A store that records `close_setup` calls (and touches nothing)."""
+
+    def __init__(self, store: Any = None, closed_here: bool = False) -> None:
+        self._store = store
+        self.closed: list[str] = []
+        self.setup_closed_here = closed_here
+
+    def current(self) -> Any:
+        return self._store.current() if self._store is not None else ()
+
+    async def touch(self, name: str) -> None:
+        pass
+
+    async def close_setup(self) -> None:
+        self.closed.append("closed")
+
+
+def test_admin_use_closes_the_setup_and_user_use_does_not() -> None:
+    import asyncio
+
+    settings = make_settings()
+    _, store = asyncio.run(
+        seeded_store(settings, {"bob": managed_entry(sha256_hex(MANAGED_KEY), "admin")})
+    )
+    spy = SetupSpy(store)
+    app = build_app(settings)
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/user", headers=bearer(USER_KEY)).status_code == 200
+        assert spy.closed == []
+        assert client.get("/user", headers=bearer(ADMIN_KEY)).status_code == 200  # configured
+        assert client.get("/admin", headers=bearer(MANAGED_KEY)).status_code == 200  # managed
+
+    assert spy.closed == ["closed", "closed"]
+
+
+def test_no_close_once_this_pod_closed_the_setup() -> None:
+    spy = SetupSpy(closed_here=True)
+    app = build_app(make_settings())
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/admin", headers=bearer(ADMIN_KEY)).status_code == 200
+
+    assert spy.closed == []
+
+
+def test_auth_none_never_closes_the_setup() -> None:
+    spy = SetupSpy()
+    app = build_app(make_settings("none"))
+    app.state.managed_keys = spy
+
+    with TestClient(app) as client:
+        assert client.get("/admin").status_code == 200
+
+    assert spy.closed == []

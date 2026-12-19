@@ -7,9 +7,9 @@ raw key is never stored, logged or echoed.
 import asyncio
 import hashlib
 import hmac
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import structlog
 from fastapi import Depends, Request
@@ -24,7 +24,8 @@ Role = Literal["user", "admin"]
 _BEARER_PREFIX = "bearer "
 _UNAUTHORIZED_HEADERS = {"WWW-Authenticate": "Bearer"}
 
-# Strong references to the "last used" writes, so a task is not collected before it ends.
+# Strong references to the writes off the request path ("last used", closing the setup), so a
+# task is not collected before it ends.
 _touches: set[asyncio.Task[None]] = set()
 
 
@@ -108,6 +109,30 @@ def principal_for(
     return _principal_for(settings, authorization, managed)[0]
 
 
+def _in_background(write: Coroutine[Any, Any, None]) -> None:
+    """Run ``write`` off the request path: it never delays or fails a call."""
+    task = asyncio.create_task(write)
+    _touches.add(task)
+    task.add_done_callback(_touches.discard)
+
+
+def close_setup_after(
+    settings: Settings, store: ManagedKeyStore | None, principal: Principal
+) -> None:
+    """After a successful authentication: an admin key (configured or managed) closes the
+    first-admin setup for good, off the request path (`ManagedKeyStore.close_setup`), so an
+    install whose admin uses the init key does not reopen the setup at every start. Nothing
+    under ``AUTH_MODE=none`` (every caller is the anonymous admin) or once this pod closed it."""
+    if (
+        settings.auth_mode != "api_key"
+        or store is None
+        or principal.role != "admin"
+        or store.setup_closed_here
+    ):
+        return
+    _in_background(store.close_setup())
+
+
 async def authenticate(request: Request) -> Principal:
     """FastAPI dependency: the caller's `Principal`, or a 401 `ServiceError`."""
     settings: Settings = request.app.state.settings
@@ -115,10 +140,8 @@ async def authenticate(request: Request) -> Principal:
     managed = store.current() if store is not None else ()
     principal, from_store = _principal_for(settings, request.headers.get("authorization"), managed)
     if store is not None and from_store:
-        # Off the request path: the "last used" write never delays or fails a call.
-        task = asyncio.create_task(store.touch(principal.name))
-        _touches.add(task)
-        task.add_done_callback(_touches.discard)
+        _in_background(store.touch(principal.name))  # the "last used" stamp
+    close_setup_after(settings, store, principal)
     _record_principal(request, principal)
     return principal
 

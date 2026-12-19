@@ -303,6 +303,22 @@ def test_create_errors_render_the_form_error(name: str, code: str) -> None:
     assert not RAW_KEY.search(response.text)
 
 
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_recently_revoked_name_has_its_own_error(language: Language) -> None:
+    """Jobs are owned by the key's name: the name of a key revoked less than JOB_TTL_SECONDS ago
+    is refused, with a text that says why."""
+    with running() as client:
+        create(client, name="bob")
+        revoke(client, "bob")
+        response = create(client, language=language, name="bob")
+
+    root = fragment(response.text)
+    (error,) = root.xpath("//*[@role='alert']")
+    assert error.get("data-error-for") == "apikeys-name"
+    assert texts(error, "./p")[0] == translate(language, "apikeys.name_revoked")
+    assert not RAW_KEY.search(response.text)
+
+
 def test_bad_rate_limit_names_its_field() -> None:
     with running() as client:
         root = fragment(create(client, name="bob", rate_limit_per_minute="0").text)
@@ -350,7 +366,10 @@ def test_revoking_the_key_of_the_own_session_shows_the_login_box() -> None:
         after = client.post("/ui/run/keys/list", headers=headers(own, "en"))
         run_call = client.post("/ui/run/keys/list", headers=headers(own, "en"))
 
-    assert confirm == "This is the key you are logged in with. You will be logged out."
+    assert confirm == (
+        "This is the admin key you are logged in with. You will be logged out; without another "
+        "admin key only the key from the init log remains."
+    )
     assert response.status_code == 200
     assert response.headers["hx-trigger"] == "ui-login-failed"
     assert response.headers["hx-retarget"] == "#app"
@@ -361,6 +380,26 @@ def test_revoking_the_key_of_the_own_session_shows_the_login_box() -> None:
     assert "revoked" in " ".join(texts(root, "//*[@role='alert']")).lower()
     assert "api key is required" in after.text.lower() or "unauthorized" in after.text.lower()
     assert run_call.text == after.text
+
+
+@pytest.mark.parametrize(
+    ("role", "message"),
+    [("admin", "apikeys.revoke_confirm_own_admin"), ("user", "apikeys.revoke_confirm_own")],
+)
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_own_key_confirm_warns_more_for_an_admin_key(
+    role: str, message: str, language: Language
+) -> None:
+    """The list's confirm for the caller's own key: an admin key warns that only the init key
+    may remain; any other keeps the plain text (rendered directly: only an admin sees the list)."""
+    from text_extraction.ui.templating import language_context, templates
+
+    key = {"name": "boss", "role": role, "source": "managed", "rate_limit_per_minute": None}
+    html = templates.get_template("keys_list.html").render(
+        **language_context(language), keys=[key], own_name="boss", rate_limit_default=60
+    )
+    (form,) = fragment(html).xpath("//li[@data-name='boss']//form")
+    assert form.get("hx-confirm") == translate(language, message)
 
 
 def test_revoking_another_key_does_not_log_out() -> None:
@@ -448,6 +487,13 @@ def test_the_list_without_htmx_is_refused() -> None:
             "apikeys.handover",
             "Open {url} and log in with this key: {key}",
             "Öffnen Sie {url} und melden Sie sich mit diesem Schlüssel an: {key}",
+        ),
+        (
+            "apikeys.revoke_confirm_own_admin",
+            "This is the admin key you are logged in with. You will be logged out; without "
+            "another admin key only the key from the init log remains.",
+            "Mit diesem Admin-Schlüssel sind Sie angemeldet. Sie werden abgemeldet; ohne einen "
+            "weiteren Admin-Schlüssel bleibt nur der Schlüssel aus dem Init-Log.",
         ),
         (
             "apikeys.shadowed",

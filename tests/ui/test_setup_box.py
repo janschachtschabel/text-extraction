@@ -7,6 +7,7 @@ the setup box: 403 wrong code, 404 closed, 429 too many wrong codes, 422 bad nam
 import contextlib
 import hashlib
 import re
+import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -81,11 +82,10 @@ def make_expired(valkey: FakeRedis) -> None:
 
 
 @pytest.mark.parametrize("language", LANGUAGES)
-def test_open_setup_replaces_the_login_box(language: Language) -> None:
+def test_open_setup_shows_the_setup_box(language: Language) -> None:
     with running() as (client, _):
         root = page(client, language)
 
-    assert root.xpath("//form[@id='login-form']") == []
     (box,) = root.xpath("//main[@id='app']/section[@id='setup']")
     (form,) = box.xpath(".//form[@id='setup-form']")
     assert (form.get("hx-post"), form.get("hx-target")) == ("/ui/run/setup", "#app")
@@ -105,6 +105,42 @@ def test_open_setup_replaces_the_login_box(language: Language) -> None:
     assert [c.get("id") for c in controls if not _described(c, root)] == []
     ids = _ids(root)
     assert len(ids) == len(set(ids))
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_open_setup_offers_the_login_below(language: Language) -> None:
+    """An admin who has a key (the init key, or one created earlier) logs in from the setup
+    page: the login form is folded below the setup form."""
+    with running() as (client, _):
+        root = page(client, language)
+
+    (box,) = root.xpath("//main[@id='app']/section[@id='setup']")
+    (fold,) = box.xpath(".//details[@id='setup-login']")
+    assert fold.get("open") is None  # folded: the setup comes first
+    (summary,) = fold.xpath("./summary")
+    assert text(summary) == translate(language, "setup.have_key")
+    (form,) = fold.xpath(".//form[@id='login-form']")
+    assert form.xpath(".//h2") == []  # the summary is its heading
+    assert form.xpath(".//input[@id='login-api-key'][@type='password']")
+    setup_form = box.xpath(".//form[@id='setup-form']")[0]
+    assert list(box.iter()).index(setup_form) < list(box.iter()).index(fold)
+    controls = form.xpath(CONTROLS)
+    assert [c.get("id") for c in controls if not _labelled(c, root)] == []
+    assert [c.get("id") for c in controls if not _described(c, root)] == []
+    ids = _ids(root)
+    assert len(ids) == len(set(ids))
+
+
+def test_a_setup_error_keeps_the_login_below() -> None:
+    with running() as (client, _):
+        box = setup(client, name="a/b")
+    assert error_of(box)[0] == "422"
+    assert box.xpath("//details[@id='setup-login']//form[@id='login-form']")
+
+
+def test_have_key_texts() -> None:
+    assert translate("en", "setup.have_key") == "Already have a key? Log in"
+    assert translate("de", "setup.have_key") == "Sie haben schon einen Schlüssel? Anmelden"
 
 
 def test_code_field_only_with_a_setup_code() -> None:
@@ -293,6 +329,19 @@ def test_a_bad_name_answers_422_and_keeps_the_setup_open(name: str, message: str
         assert page(client).xpath("//section[@id='setup']")  # still open
 
 
+def test_a_recently_revoked_name_answers_422() -> None:
+    with running() as (client, valkey):
+        valkey.set("apikeys:revoked:jan", "1", ex=60)
+        box = setup(client, "de", name="jan")
+        assert error_of(box) == (
+            "422",
+            "invalid_request",
+            translate("de", "apikeys.name_revoked"),
+            "setup-name",
+        )
+        assert page(client).xpath("//section[@id='setup']")  # still open
+
+
 def test_setup_route_needs_the_page() -> None:
     with running() as (client, _):
         refused = client.post("/ui/run/setup", data={"name": "jan"})
@@ -317,3 +366,57 @@ def test_neither_code_nor_key_is_logged() -> None:
     assert "wrong-code-0123456789" not in logged
     assert key not in logged
     assert hashlib.sha256(key.encode()).hexdigest() not in logged
+
+
+# --- an admin's first authentication closes the setup (installs that use the init key) ---------
+
+USER_KEY = "setup-user-key-0123456789-secret"
+WITH_USER = [
+    *KEYS,
+    {"name": "anna", "role": "user", "sha256": hashlib.sha256(USER_KEY.encode()).hexdigest()},
+]
+
+
+def closed_soon(valkey: FakeRedis) -> bool:
+    """Whether ``apikeys:setup-done`` is set within two seconds (the write is off the request
+    path)."""
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if valkey.exists(SETUP_DONE):
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def test_an_admin_call_closes_the_open_setup() -> None:
+    with running() as (client, valkey):
+        assert page(client).xpath("//section[@id='setup']")
+        info = client.get("/v1/info", headers={"Authorization": f"Bearer {ROOT_KEY}"})
+        assert info.status_code == 200
+        assert closed_soon(valkey)
+        root = page(client)
+
+    assert root.xpath("//section[@id='setup'] | //*[@id='setup-expired']") == []
+    assert root.xpath(
+        "//main[@id='app']/section[contains(@class, 'login')]//form[@id='login-form']"
+    )
+
+
+def test_the_ui_login_of_an_admin_closes_the_setup() -> None:
+    with running() as (client, valkey):
+        login = client.post("/ui/run/login", headers={**HX, "Authorization": f"Bearer {ROOT_KEY}"})
+        assert fragment(login.text).xpath("//*[@id='app-shell']")
+        assert closed_soon(valkey)
+        refused = setup(client, name="eve")
+
+    assert error_of(refused)[:2] == ("404", "not_found")
+
+
+def test_a_user_call_keeps_the_setup_open() -> None:
+    with running(api_keys=WITH_USER) as (client, valkey):
+        info = client.get("/v1/info", headers={"Authorization": f"Bearer {USER_KEY}"})
+        assert info.status_code == 200
+        assert not closed_soon(valkey)
+        root = page(client)
+
+    assert root.xpath("//section[@id='setup']")

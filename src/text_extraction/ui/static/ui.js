@@ -1160,9 +1160,10 @@
     var before = focusedBeforeSwap;
     focusedBeforeSwap = null;
     if (root.id === "app") {
+      // The setup's fields come before the login's: the setup box holds the login form folded.
       var start = root.querySelector("[role=tab][aria-selected=true]") ||
-        root.querySelector("#login-api-key") || root.querySelector("#setup-key") ||
-        root.querySelector("#setup-name");
+        root.querySelector("#setup-key") || root.querySelector("#setup-name") ||
+        root.querySelector("#login-api-key");
       if (start) {
         start.focus();
       }
@@ -1289,13 +1290,15 @@
     showStatus(event.detail.target, text("network-error"), "");
   });
 
-  // On a reload the stored key logs in again; the login is only a convenience, every request
-  // to /ui/run/ is checked with its key. A page that moves to the stored language logs in there.
+  // On a reload the stored key logs in again, also from the first-admin setup's page (it holds
+  // the login form folded); the login is only a convenience, every request to /ui/run/ is
+  // checked with its key. A page that moves to the stored language logs in there.
   document.addEventListener("DOMContentLoaded", function () {
     if (moveToStoredLanguage()) {
       return;
     }
-    if (document.getElementById("login-form") && readKey(KEYS.api)) {
+    var loginPage = document.getElementById("login-form") || document.getElementById("setup-form");
+    if (loginPage && readKey(KEYS.api)) {
       login();
     }
   });

@@ -1,27 +1,5 @@
 <section class="login card" aria-labelledby="login-title">
   {% include "language_switch.html" %}
   {% if setup_expired %}<p class="notice setup-expired" id="setup-expired" role="note">{{ t("setup.expired", minutes=setup_minutes) }}</p>{% endif %}
-  <form id="login-form" autocomplete="off">
-    <h2 id="login-title">{{ t("login.title") }}</h2>
-    <p>{{ t("login.intro") }}</p>
-    {% if error %}
-    <div class="error" role="alert">
-      <p>{{ t(error) }}</p>
-      {% with detail=error_detail, detail_lines=none %}{% include "api_detail.html" %}{% endwith %}
-    </div>
-    {% endif %}
-    <label for="login-api-key">{{ t("login.api_key") }}</label>
-    <input id="login-api-key" type="password" autocomplete="off" spellcheck="false" required aria-describedby="login-api-key-hint">
-    <p class="hint" id="login-api-key-hint">{{ t("hint.api_key", header=code("Authorization")) }}</p>
-    <details>
-      <summary>{{ t("keys.optional") }}</summary>
-      <label for="login-llm-key">{{ t("keys.llm", header=code("X-LLM-Api-Key")) }}</label>
-      <input id="login-llm-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="login-llm-key-hint">
-      <p class="hint" id="login-llm-key-hint">{{ t("hint.llm_key") }}</p>
-      <label for="login-asr-key">{{ t("keys.asr", header=code("X-ASR-Api-Key")) }}</label>
-      <input id="login-asr-key" type="password" autocomplete="off" spellcheck="false" aria-describedby="login-asr-key-hint">
-      <p class="hint" id="login-asr-key-hint">{{ t("hint.asr_key") }}</p>
-    </details>
-    <button type="submit">{{ t("login.submit") }}</button>
-  </form>
+  {% include "login_form.html" %}
 </section>

@@ -18,7 +18,7 @@ from starlette.responses import HTMLResponse, Response
 
 from text_extraction.auth import authenticate, principal_for
 from text_extraction.errors import ServiceError
-from text_extraction.keys_api import listed_keys
+from text_extraction.keys_api import NAME_REVOKED_TYPE, listed_keys
 from text_extraction.managed_keys import KEY_NAME
 from text_extraction.ratelimit import check_rate_left
 from text_extraction.settings import Settings
@@ -42,6 +42,7 @@ FIELD_IDS: Final[Mapping[str, str]] = {
     "rate_limit_per_minute": "apikeys-limit",
 }
 NAME_INVALID: Final = Message("apikeys.name_invalid")
+NAME_REVOKED: Final = Message("apikeys.name_revoked")
 OWN_REVOKED: Final = Message("apikeys.own_revoked")
 LOGIN_FAILED_EVENT: Final = "ui-login-failed"
 # The answers of create shown as a form error tied to a field; any other as a result.
@@ -129,7 +130,8 @@ def _result(request: Request, answer: Forwarded) -> Response:
 
 def _form_error(request: Request, answer: Forwarded) -> Response:
     """A 409 or 422 of create as the form's error, tied to the field it names (the name for a
-    409: the name is taken, or the store is full)."""
+    409: the name is taken, or the store is full). A name whose key was revoked recently has a
+    text of its own."""
     message, detail = envelope_error(answer.body, answer.status)
     error = (answer.body or {}).get("error")
     error = error if isinstance(error, Mapping) else {}
@@ -138,6 +140,8 @@ def _form_error(request: Request, answer: Forwarded) -> Response:
         location = item.get("loc") if isinstance(item, Mapping) else None
         if isinstance(location, list) and location and location[-1] in FIELD_IDS:
             field = location[-1]
+            if item.get("type") == NAME_REVOKED_TYPE:
+                message = NAME_REVOKED
             break
     context = {
         "message": message,

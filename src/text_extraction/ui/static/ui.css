@@ -1918,6 +1918,18 @@ dl.facts.counts {
   margin: 0.75rem 0;
 }
 
+/* The login folded below the setup form: an admin who has a key logs in here. */
+.setup details.setup-login {
+  margin: 1.5rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.setup details.setup-login > summary {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 .login .setup-expired {
   margin: 0 0 0.75rem;
   padding: 0.5rem 0.75rem;

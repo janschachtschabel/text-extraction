@@ -175,6 +175,23 @@ def test_invalid_body_is_422(client: TestClient, body: dict[str, Any]) -> None:
     assert_failed(client.post(PATH, json=body, headers=admin()), 422, "invalid_request")
 
 
+def test_recently_revoked_name_is_422(client: TestClient) -> None:
+    """Jobs are owned by the key's name: a new key may not take a name whose key was revoked
+    less than JOB_TTL_SECONDS ago, or it would read that key's jobs."""
+    create(client, name="bob")
+    assert client.delete(f"{PATH}/bob", headers=admin()).status_code == 200
+
+    response = create(client, name="bob")
+
+    assert_failed(response, 422, "invalid_request")
+    assert response.headers["Cache-Control"] == "no-store"
+    (detail,) = response.json()["error"]["details"]
+    assert detail["loc"] == ["body", "name"]
+    assert detail["type"] == "name_revoked"
+    assert "revoked" in detail["msg"]
+    assert create(client, name="bobby").status_code == 201
+
+
 def test_existing_name_is_409(client: TestClient) -> None:
     create(client, name="bob")
 

@@ -19,7 +19,7 @@ from starlette.routing import Route
 
 from text_extraction import __version__
 from text_extraction.asr_dispatch import AsrDispatcher, asr_queue
-from text_extraction.auth import Principal, require_role
+from text_extraction.auth import Principal, close_setup_after, require_role
 from text_extraction.body_limit import BodyLimitMiddleware
 from text_extraction.browser_dispatch import BrowserDispatcher
 from text_extraction.conversion_pool import ConversionPool
@@ -201,7 +201,10 @@ def _add_mcp(app: FastAPI, settings: Settings, registry: CollectorRegistry) -> M
         store: ManagedKeyStore | None = getattr(app.state, "managed_keys", None)
         return store.current() if store is not None else ()
 
-    gate = McpGate(mount.app, settings, managed)
+    def authenticated(principal: Principal) -> None:
+        close_setup_after(settings, getattr(app.state, "managed_keys", None), principal)
+
+    gate = McpGate(mount.app, settings, managed, authenticated)
     app.router.routes.append(
         Route(MCP_PATH, gate, methods=["GET", "POST", "DELETE"], include_in_schema=False)
     )

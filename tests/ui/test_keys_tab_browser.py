@@ -132,7 +132,7 @@ def test_revoking_the_own_key_shows_the_login_box(access_ui: str) -> None:
         page.wait_for_selector("#app-shell")
         page.click("#tab-access")
         page.locator("#apikeys-list li[data-name=boss] button").click()
-        assert dialogs == [translate("en", "apikeys.revoke_confirm_own")]
+        assert dialogs == [translate("en", "apikeys.revoke_confirm_own_admin")]
 
         expect(page.locator("#login-form")).to_be_visible()
         expect(page.locator("#login-form [role=alert]")).to_contain_text(

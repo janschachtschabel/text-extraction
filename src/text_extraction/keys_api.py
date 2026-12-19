@@ -9,6 +9,7 @@ and no log line carries a body.
 
 from typing import Annotated, Any, Final, Literal
 
+import structlog
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
@@ -21,12 +22,14 @@ from text_extraction.managed_keys import (
     KeyExistsError,
     KeyLimitError,
     KeyNameError,
+    KeyNameRevokedError,
     ManagedKey,
     ManagedKeyStore,
 )
 from text_extraction.ratelimit import rate_limited
 
 __all__ = [
+    "NAME_REVOKED_TYPE",
     "PATH",
     "KeyCreate",
     "KeyCreated",
@@ -38,6 +41,9 @@ __all__ = [
 ]
 
 PATH = "/v1/admin/keys"
+# The ``type`` of a 422 detail for a name whose key was revoked less than JOB_TTL_SECONDS ago.
+NAME_REVOKED_TYPE: Final = "name_revoked"
+_log = structlog.get_logger(__name__)
 _NO_STORE: Final = {"Cache-Control": "no-store"}
 
 
@@ -123,10 +129,8 @@ def _info(key: ManagedKey, shadowed: bool = False) -> KeyInfo:
 
 
 def _log_failure(error: Exception) -> None:
-    import structlog
-
     # Type only: the text of a Valkey error may name the server.
-    structlog.get_logger(__name__).warning("key_store_unavailable", error_type=type(error).__name__)
+    _log.warning("key_store_unavailable", error_type=type(error).__name__)
 
 
 @router.get(PATH, summary="List API keys", name="list_keys")
@@ -181,7 +185,9 @@ async def create_key(
     once**, store it now. The service keeps only its SHA-256. A new key works within
     `API_KEYS_REFRESH_SECONDS` on every pod (at once on the pod that answered).
 
-    Admin only. 422 for a malformed or reserved name, 409 (`conflict`) when the name is taken
+    Admin only. 422 for a malformed or reserved name, or a name whose key was revoked less
+    than `JOB_TTL_SECONDS` ago (detail `type: name_revoked`: that key's jobs, owned by the name,
+    may still exist), 409 (`conflict`) when the name is taken
     or `API_KEYS_MANAGED_MAX` keys exist, 503 while the key store is unavailable."""
     try:
         key, raw = await _store(request).create(
@@ -189,10 +195,13 @@ async def create_key(
         )
     except KeyNameError as error:
         # The 422 of the body validation, with the no-store header (the generic handler adds none).
+        detail: dict[str, Any] = {"loc": ["body", "name"], "msg": str(error)}
+        if isinstance(error, KeyNameRevokedError):
+            detail["type"] = NAME_REVOKED_TYPE
         info = ErrorInfo(
             code=ErrorCode.INVALID_REQUEST,
             message="The request is invalid.",
-            details=[{"loc": ["body", "name"], "msg": str(error)}],
+            details=[detail],
         )
         return failed_response(request, 422, info, _NO_STORE)
     except KeyExistsError:
@@ -209,7 +218,8 @@ async def create_key(
 @router.delete(PATH + "/{name}", summary="Revoke an API key", name="revoke_key")
 async def revoke_key(name: str, request: Request) -> Envelope[KeyRevoked]:
     """Revoke a key created through this API; it stops working within
-    `API_KEYS_REFRESH_SECONDS` on every pod (at once on the pod that answered).
+    `API_KEYS_REFRESH_SECONDS` on every pod (at once on the pod that answered). Its name cannot
+    be given to a new key for `JOB_TTL_SECONDS`, while its jobs may live.
 
     Admin only. 404 for an unknown name, 409 (`conflict`) for a key set in `API_KEYS` (remove
     it there), 503 while the key store is unavailable."""

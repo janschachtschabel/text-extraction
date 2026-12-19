@@ -1,8 +1,9 @@
 {#- The first-admin setup (package 27), in place of the login box while the setup is open: a
 name (empty: the admin names the key), the setup code only while SETUP_CODE is set, and the role
-admin always. An error of POST /ui/run/setup renders this box again with the error (data-status
-and data-code: the HTTP status and the error code it stands for) and the name typed; the code
-is never sent back. -#}
+admin always. Below it, folded, the login form ("Already have a key? Log in"): an admin with a
+key (the init key) logs in here, which closes the setup for good. An error of POST
+/ui/run/setup renders this box again with the error (data-status and data-code: the HTTP status
+and the error code it stands for) and the name typed; the code is never sent back. -#}
 <section class="login card setup" id="setup" aria-labelledby="setup-title">
   {% include "language_switch.html" %}
   <form id="setup-form" autocomplete="off" hx-post="/ui/run/setup" hx-target="#app" hx-swap="innerHTML">
@@ -24,4 +25,8 @@ is never sent back. -#}
     {% endif %}
     <button type="submit">{{ t("setup.submit") }}</button>
   </form>
+  <details class="setup-login" id="setup-login">
+    <summary>{{ t("setup.have_key") }}</summary>
+    {% with folded=true, error=none, error_detail=none %}{% include "login_form.html" %}{% endwith %}
+  </details>
 </section>

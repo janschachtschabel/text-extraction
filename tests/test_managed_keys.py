@@ -15,6 +15,7 @@ from text_extraction.managed_keys import (
     KeyExistsError,
     KeyLimitError,
     KeyNameError,
+    KeyNameRevokedError,
     ManagedKeyStore,
 )
 from text_extraction.settings import Settings
@@ -284,3 +285,28 @@ async def test_run_refreshes_until_stop_and_survives_errors(client: FakeAsyncRed
     stop.set()
     await asyncio.wait_for(task, 1)
     assert calls >= 2
+
+
+# --- a revoked name stays blocked while its jobs live (jobs are owned by the key's name) -------
+
+
+@scenario
+async def test_revoked_name_is_blocked_for_the_job_ttl(client: FakeAsyncRedis) -> None:
+    store = ManagedKeyStore(client, make_settings(job_ttl_seconds=3600))
+    await store.create("bob", "user", None, "jan")
+    assert await store.revoke("bob") is True
+    assert 3590 <= await client.ttl("apikeys:revoked:bob") <= 3600
+    with pytest.raises(KeyNameRevokedError):
+        await store.create("bob", "admin", None, "jan")
+    assert issubclass(KeyNameRevokedError, KeyNameError)
+    await store.create("carl", "user", None, "jan")  # other names are free
+    await client.delete("apikeys:revoked:bob")  # the TTL ran out
+    key, _ = await store.create("bob", "user", None, "jan")
+    assert key.name == "bob"
+
+
+@scenario
+async def test_revoking_an_unknown_name_blocks_nothing(store: ManagedKeyStore) -> None:
+    assert await store.revoke("nobody") is False
+    key, _ = await store.create("nobody", "user", None, "jan")
+    assert key.name == "nobody"

@@ -486,3 +486,40 @@ def test_mcp_gate_accepts_managed_key() -> None:
 
     assert envelope["data"]["principal"] == "bob"
     assert refused.status_code == 401
+
+
+def test_mcp_admin_call_closes_the_first_admin_setup() -> None:
+    """An admin's first authentication at the gate closes the setup, as on REST; a user's does
+    not (package 27)."""
+    import time
+
+    from fakeredis import FakeRedis, FakeServer
+
+    from text_extraction.managed_keys import SETUP_DONE
+
+    admin_key = "admin-mcp-key-0123456789-raw-secret"
+    keys = [
+        {"name": "alice", "role": "user", "sha256": hashlib.sha256(USER_KEY.encode()).hexdigest()},
+        {"name": "root", "role": "admin", "sha256": hashlib.sha256(admin_key.encode()).hexdigest()},
+    ]
+    server = FakeServer()
+    valkey = FakeRedis(server=server, decode_responses=True)
+    app = create_public_app(
+        make_settings(api_keys=keys, setup_enabled=True),
+        FakeAsyncRedis(server=server),
+        CollectorRegistry(),
+    )
+
+    def done_soon() -> bool:
+        deadline = time.monotonic() + 2
+        while time.monotonic() < deadline:
+            if valkey.exists(SETUP_DONE):
+                return True
+            time.sleep(0.02)
+        return False
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        rpc(client, "tools/list", headers=AUTH)
+        assert not done_soon()
+        rpc(client, "tools/list", headers={"Authorization": f"Bearer {admin_key}"})
+        assert done_soon()
