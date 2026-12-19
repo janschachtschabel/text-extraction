@@ -785,7 +785,7 @@ searxng:
     repository: searxng/searxng
     # The newest tag that was at least 14 days old when it was pinned (CONTRIBUTING.md); the same
     # tag as the compose files.
-    tag: 2026.11.6-ac11e14c5
+    tag: 2026.12.4-e734a72f5
     pullPolicy: IfNotPresent
   replicaCount: 1
   # server.secret_key, passed as SEARXNG_SECRET (it wins over the placeholder in the ConfigMap;

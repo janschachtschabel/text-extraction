@@ -1069,7 +1069,7 @@ searxng_on="$(render --set searxng.enabled=true --set config.SEARCH_ENABLED=true
 searxng="$(document "$searxng_on" Deployment "$SEARXNG")"
 flat_searxng="$(flat "$searxng")"
 if [[ -n "$searxng" ]]; then pass "searxng.enabled renders the SearXNG Deployment"; else fail "no SearXNG Deployment with searxng.enabled"; fi
-expect_contains "SearXNG runs the pinned image" "$searxng" 'image: "searxng/searxng:2026.11.6-ac11e14c5"'
+expect_contains "SearXNG runs the pinned image" "$searxng" 'image: "searxng/searxng:2026.12.4-e734a72f5"'
 expect_contains "SearXNG runs as the image's user searxng" "$flat_searxng" "fsGroup: 977 runAsGroup: 977 runAsNonRoot: true runAsUser: 977"
 expect_contains "SearXNG has a read-only root" "$flat_searxng" "allowPrivilegeEscalation: false capabilities: drop: - ALL readOnlyRootFilesystem: true"
 expect_contains "SearXNG reads its key from the Secret" "$flat_searxng" \

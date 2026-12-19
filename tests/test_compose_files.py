@@ -29,7 +29,7 @@ PUBLISHED = {
 }
 # SearXNG (package 25): the newest tag that was at least 14 days old when it was pinned (the
 # supply-chain rule of CONTRIBUTING.md), the same in both files.
-SEARXNG_IMAGE = "searxng/searxng:2026.11.6-ac11e14c5"
+SEARXNG_IMAGE = "searxng/searxng:2026.12.4-e734a72f5"
 # Settings only the root file has: the secrets the init service generates.
 ROOT_ONLY_ENV = {
     "VALKEY_URL_FILE": "/secrets/valkey-url",
