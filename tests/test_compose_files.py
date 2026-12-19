@@ -17,7 +17,7 @@ BUILD_FILE = ROOT_DIR / "docker-compose.build.yml"
 DOCKERFILE = ROOT_DIR / "Dockerfile"
 IMAGE = re.compile(
     r"^ghcr\.io/janschachtschabel/text-extraction(-browser|-docling|-asr|-nlp)?"
-    r":\$\{TEXT_EXTRACTION_VERSION:-[0-9]+\.[0-9]+\}$"
+    r":\$\{TEXT_EXTRACTION_VERSION:-latest\}$"
 )
 # The build file's image names -> the published image of the same target.
 PUBLISHED = {
@@ -107,7 +107,7 @@ def test_every_image_is_published() -> None:
             assert service["image"] == _build_services()[name]["image"]
             continue
         assert IMAGE.match(service["image"]), name
-        # A redeploy picks up the newest release of the minor line without a manual pull.
+        # A redeploy picks up the newest build of main (tag `latest`) without a manual pull.
         assert service["pull_policy"] == "always", name
 
 

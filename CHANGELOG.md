@@ -11,8 +11,19 @@ in the image tags; a release is the Git tag `vX.Y.Z` on `main`.
 
 ### Changed
 
+- The root `docker-compose.yml` follows `main`: its default image tag is `latest` (was `0.1`), the
+  build every merge to `main` publishes, so a redeploy gets new work without waiting for a release
+  tag (Jan's ruling, 2026-12-19). `TEXT_EXTRACTION_VERSION=0.1` stays on the newest 0.1.x release,
+  `0.1.17` pins one. The Helm chart keeps SemVer tags.
+
 - SearXNG 2026.12.4-e734a72f5 (was 2026.11.6-ac11e14c5) in both compose files and the Helm chart
   (Dependabot #80).
+
+### Upgrade
+
+- A compose file deployed before this change still pulls `0.1`. To follow `main`, replace it once
+  with the current one (Hostinger: see "Update on Hostinger" in the installation guide) or set
+  `TEXT_EXTRACTION_VERSION=latest`.
 
 ## [0.1.17] - 2026-12-19
 

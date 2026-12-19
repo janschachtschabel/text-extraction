@@ -178,9 +178,8 @@ reaches it. Its licence is AGPL-3.0; the service never imports its code.
 
 The root `docker-compose.yml` gives SearXNG a volume of its own, `searxng-config`, so it never
 sees the other secrets. The service `init` writes SearXNG's settings into that volume on every
-start, with a key it creates once and keeps. This `init` comes with release 0.1.13. The compose
-file follows the newest 0.1.x release, so deploy the new compose file only once 0.1.13 is
-published: with an older image SearXNG gets no settings and does not start. If
+start, with a key it creates once and keeps. This `init` came with release 0.1.13: with an older
+image SearXNG gets no settings and does not start. If
 `docker compose logs init` shows `init_searxng_settings_failed`, remove the volume
 `searxng-config` (it holds only these settings) and deploy again. SearXNG answers from the VPS's
 own address. The sources with an official API do not block a server; Mwmbl counts requests per

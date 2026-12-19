@@ -161,11 +161,12 @@ Einstellungen.
 
 Stellen Sie neu bereit oder
 führen Sie `docker compose up -d --wait` aus: Die `docker-compose.yml` im Hauptordner lädt bei
-jedem `docker compose up` und jedem Neu-Bereitstellen die neueste Version `0.1.x` (Tag `0.1`,
-`pull_policy: always`); ein Container, den Docker nur neu startet, behält sein Image, und
+jedem `docker compose up` und jedem Neu-Bereitstellen den neuesten Stand von `main` (Tag
+`latest`, `pull_policy: always`); ein Container, den Docker nur neu startet, behält sein Image, und
 laufende Container aktualisiert nichts von selbst. Jedes `up` braucht deshalb ghcr.io. Setzen Sie
-`TEXT_EXTRACTION_VERSION` in `.env` nur, um eine Version festzuhalten, etwa `0.1.10`; leeren
-Sie einen alten festen Wert, damit wieder die neueste geladen wird. Ihre `.env` bleibt erhalten,
+`TEXT_EXTRACTION_VERSION` in `.env` nur, wenn Sie bei Releases bleiben wollen: `0.1` für das
+neueste Release `0.1.x` oder ein bestimmtes wie `0.1.17`; leeren Sie den Wert, damit wieder
+`main` geladen wird. Ihre `.env` bleibt erhalten,
 und ein Wert darin geht einem geänderten Standard vor: Vergleichen Sie sie nach einem Update mit
 `.env.example`.
 [CHANGELOG.md](CHANGELOG.md) (Englisch) nennt jede Änderung und unter „Upgrade“, was zu tun ist.
